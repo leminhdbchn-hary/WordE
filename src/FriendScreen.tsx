@@ -119,3 +119,49 @@ export function FriendScreen({ level, hero, onBack, onStart }: {
     </div>
   )
 }
+
+/** Ở màn kết quả: hai người cùng bấm "Đấu tiếp" thì vào trận mới trong cùng phòng */
+export function RematchPanel({ pvp, level, hero, onStart }: {
+  pvp: PvpSetup; level: Level; hero: HeroId; onStart: (p: PvpSetup, level: Level) => void
+}) {
+  const net = pvp.net
+  const [me, setMe] = useState(false)
+  const [them, setThem] = useState(false)
+  const [gone, setGone] = useState(net.closed)
+  const meRef = useRef(false), themRef = useRef(false)
+  const startRef = useRef<() => void>(() => {})
+
+  useEffect(() => {
+    const tryStart = () => {
+      if (net.role !== 'host' || !meRef.current || !themRef.current) return
+      const questions = makeMatch(level, QUESTIONS_PER_MATCH, canSpeak())
+      net.send({ t: 'start', level, questions, hostHero: hero, hostName: localStorage.getItem(NAME_KEY) || 'Người chơi' })
+      onStart({ ...pvp, questions }, level)
+    }
+    const off = net.on((m: Msg) => {
+      if (m.t === 'rematch') { themRef.current = true; setThem(true); tryStart() }
+      else if (m.t === 'start' && net.role === 'guest') onStart({ ...pvp, questions: m.questions }, m.level)
+      else if (m.t === 'bye') setGone(true)
+    })
+    const offClose = net.onClose(() => setGone(true))
+    startRef.current = tryStart
+    return () => { off(); offClose() }
+  }, [net, level, hero, pvp, onStart])
+
+  const want = () => {
+    meRef.current = true
+    setMe(true)
+    net.send({ t: 'rematch' })
+    startRef.current()
+  }
+
+  if (gone) return <p className="muted center">{pvp.oppName} đã rời phòng.</p>
+  return (
+    <div className="stack">
+      {them && !me && <p className="invite">{pvp.oppName} muốn đấu tiếp!</p>}
+      <button type="button" className="primary" disabled={me} onClick={want}>
+        {me ? `Đang chờ ${pvp.oppName} đồng ý…` : `Đấu tiếp với ${pvp.oppName}`}
+      </button>
+    </div>
+  )
+}

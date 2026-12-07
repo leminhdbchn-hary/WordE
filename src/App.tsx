@@ -3,7 +3,7 @@ import type { BotLevel, HeroId, Level } from './game/types'
 import { LevelScreen, HeroScreen, ResultScreen } from './screens'
 import Battle from './Battle'
 import type { MatchSummary, PvpSetup } from './Battle'
-import { FriendScreen, inviteCode } from './FriendScreen'
+import { FriendScreen, RematchPanel, inviteCode } from './FriendScreen'
 
 type Screen = 'level' | 'hero' | 'friend' | 'battle' | 'result'
 
@@ -35,10 +35,12 @@ export default function App() {
       {screen === 'friend' && <FriendScreen level={level} hero={hero} onBack={() => setScreen('hero')}
         onStart={(p, l) => { clearInvite(); setLevel(l); setPvp(p); setMatchKey((k) => k + 1); setScreen('battle') }} />}
       {screen === 'battle' && <Battle key={matchKey} level={level} hero={hero} botLevel={bot} pvp={pvp}
-        onQuit={() => { endPvp(); setScreen('hero') }} onDone={(s) => { endPvp(true); setSummary(s); setScreen('result') }} />}
+        onQuit={() => { endPvp(); setScreen('hero') }} onDone={(s) => { if (s.leftEarly) endPvp(true); setSummary(s); setScreen('result') }} />}
       {screen === 'result' && summary && <ResultScreen s={summary}
-        onReplay={() => { if (summary.vs) setScreen('friend'); else { setMatchKey((k) => k + 1); setScreen('battle') } }}
-        onHome={() => setScreen('level')} />}
+        rematch={pvp && !pvp.net.closed ? <RematchPanel pvp={pvp} level={level} hero={hero}
+          onStart={(p, l) => { setLevel(l); setPvp(p); setMatchKey((k) => k + 1); setScreen('battle') }} /> : undefined}
+        onReplay={() => { if (summary.vs) { endPvp(); setScreen('friend') } else { setMatchKey((k) => k + 1); setScreen('battle') } }}
+        onHome={() => { endPvp(); setScreen('level') }} />}
     </main>
   )
 }

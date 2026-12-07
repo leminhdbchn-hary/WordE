@@ -230,7 +230,8 @@ export default function Battle({ level, hero, botLevel, pvp, onDone, onQuit }: {
   useEffect(() => {
     if (!net) return
     const off = net.on((m) => {
-      if (ended.current) return
+      // trận đã xong: tin nhắn "đấu tiếp" để dành cho màn kết quả
+      if (ended.current) { if (m.t === 'rematch' || m.t === 'start' || m.t === 'bye') net.requeue(m); return }
       const { me, bot } = stateRef.current
       if (isHost) {
         if (m.t === 'ready' && !oppAns.current && (phaseRef.current === 'question' || phaseRef.current === 'answered')) {

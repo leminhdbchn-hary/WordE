@@ -119,6 +119,8 @@ export class NetSession {
     this.closeHandlers.forEach((h) => h())
   }
 
+  /** Trả tin nhắn lại hàng chờ cho màn hình kế tiếp xử lý */
+  requeue(m: Msg) { this.queue.push(m) }
   send(m: Msg) { if (this.conn?.open) this.conn.send(m) }
   on(h: (m: Msg) => void) {
     this.handlers.add(h)

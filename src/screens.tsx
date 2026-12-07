@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import type { ReactNode } from 'react'
 import type { BotLevel, HeroId, Level } from './game/types'
 import { BOTS, HEROES, LEVELS } from './game/rules'
 import { Avatar, BackButton } from './components'
@@ -70,7 +71,7 @@ export function HeroScreen({ level, initialHero, initialBot, invite, onBack, onS
   )
 }
 
-export function ResultScreen({ s, onReplay, onHome }: { s: MatchSummary; onReplay: () => void; onHome: () => void }) {
+export function ResultScreen({ s, onReplay, onHome, rematch }: { s: MatchSummary; onReplay: () => void; onHome: () => void; rematch?: ReactNode }) {
   const title = s.outcome === 'win' ? 'Chiến thắng!' : s.outcome === 'lose' ? 'Thua rồi' : 'Hòa'
   const foe = s.vs ?? `máy (${BOTS[s.bot].name})`
   const ended = s.leftEarly ? `${s.vs} đã thoát trận` : s.koAt ? `${s.outcome === 'win' ? 'Hạ' : 'Bị hạ bởi'} ${foe} ở câu ${s.koAt}` : `Hết ${s.asked} câu · đấu với ${foe}`
@@ -103,7 +104,7 @@ export function ResultScreen({ s, onReplay, onHome }: { s: MatchSummary; onRepla
         </div>
       </>}
       <div className="stack push">
-        <button type="button" className="primary" onClick={onReplay}>{s.vs ? 'Đấu trận mới với bạn' : 'Đấu lại'}</button>
+        {rematch ?? <button type="button" className="primary" onClick={onReplay}>{s.vs ? 'Tạo phòng mới' : 'Đấu lại'}</button>}
         <button type="button" className="secondary" onClick={onHome}>Đổi trình độ</button>
       </div>
     </div>
