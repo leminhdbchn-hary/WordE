@@ -2,27 +2,43 @@ import { useState } from 'react'
 import type { BotLevel, HeroId, Level } from './game/types'
 import { LevelScreen, HeroScreen, ResultScreen } from './screens'
 import Battle from './Battle'
-import type { MatchSummary } from './Battle'
+import type { MatchSummary, PvpSetup } from './Battle'
+import { FriendScreen, inviteCode } from './FriendScreen'
 
-type Screen = 'level' | 'hero' | 'battle' | 'result'
+type Screen = 'level' | 'hero' | 'friend' | 'battle' | 'result'
 
 export default function App() {
-  const [screen, setScreen] = useState<Screen>('level')
+  // mở bằng link mời (?room=MÃ) thì vào thẳng bước chọn nhân vật
+  const [invite, setInvite] = useState(inviteCode())
+  const [screen, setScreen] = useState<Screen>(invite ? 'hero' : 'level')
   const [level, setLevel] = useState<Level>('A1')
   const [hero, setHero] = useState<HeroId>('knight')
   const [bot, setBot] = useState<BotLevel>('mid')
   const [summary, setSummary] = useState<MatchSummary | null>(null)
   const [matchKey, setMatchKey] = useState(0)
+  const [pvp, setPvp] = useState<PvpSetup | undefined>()
+
+  const clearInvite = () => {
+    if (!invite) return
+    setInvite('')
+    history.replaceState(null, '', location.pathname)
+  }
+  const endPvp = (silent = false) => { pvp?.net.close(silent); setPvp(undefined) }
 
   return (
     <main className="app">
       {screen === 'level' && <LevelScreen initial={level} onNext={(l) => { setLevel(l); setScreen('hero') }} />}
-      {screen === 'hero' && <HeroScreen level={level} initialHero={hero} initialBot={bot} onBack={() => setScreen('level')}
-        onStart={(h, b) => { setHero(h); setBot(b); setMatchKey((k) => k + 1); setScreen('battle') }} />}
-      {screen === 'battle' && <Battle key={matchKey} level={level} hero={hero} botLevel={bot}
-        onQuit={() => setScreen('hero')} onDone={(s) => { setSummary(s); setScreen('result') }} />}
+      {screen === 'hero' && <HeroScreen level={level} initialHero={hero} initialBot={bot} invite={invite || undefined}
+        onBack={() => { clearInvite(); setScreen('level') }}
+        onStart={(h, b) => { clearInvite(); setHero(h); setBot(b); setPvp(undefined); setMatchKey((k) => k + 1); setScreen('battle') }}
+        onFriend={(h) => { setHero(h); setScreen('friend') }} />}
+      {screen === 'friend' && <FriendScreen level={level} hero={hero} onBack={() => setScreen('hero')}
+        onStart={(p, l) => { clearInvite(); setLevel(l); setPvp(p); setMatchKey((k) => k + 1); setScreen('battle') }} />}
+      {screen === 'battle' && <Battle key={matchKey} level={level} hero={hero} botLevel={bot} pvp={pvp}
+        onQuit={() => { endPvp(); setScreen('hero') }} onDone={(s) => { endPvp(true); setSummary(s); setScreen('result') }} />}
       {screen === 'result' && summary && <ResultScreen s={summary}
-        onReplay={() => { setMatchKey((k) => k + 1); setScreen('battle') }} onHome={() => setScreen('level')} />}
+        onReplay={() => { if (summary.vs) setScreen('friend'); else { setMatchKey((k) => k + 1); setScreen('battle') } }}
+        onHome={() => setScreen('level')} />}
     </main>
   )
 }

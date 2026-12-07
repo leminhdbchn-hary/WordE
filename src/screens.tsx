@@ -28,8 +28,9 @@ export function LevelScreen({ initial, onNext }: { initial: Level; onNext: (l: L
   )
 }
 
-export function HeroScreen({ level, initialHero, initialBot, onBack, onStart }: {
-  level: Level; initialHero: HeroId; initialBot: BotLevel; onBack: () => void; onStart: (h: HeroId, b: BotLevel) => void
+export function HeroScreen({ level, initialHero, initialBot, invite, onBack, onStart, onFriend }: {
+  level: Level; initialHero: HeroId; initialBot: BotLevel; invite?: string; onBack: () => void
+  onStart: (h: HeroId, b: BotLevel) => void; onFriend: (h: HeroId) => void
 }) {
   // tải trước phần 3D trong lúc người chơi chọn nhân vật
   useEffect(() => { import('./arena3d/Arena3D').catch(() => {}) }, [])
@@ -55,14 +56,23 @@ export function HeroScreen({ level, initialHero, initialBot, onBack, onStart }: 
           <button key={b} type="button" className={`pill ${bot === b ? 'on' : ''}`} onClick={() => setBot(b)}>{BOTS[b].name}</button>
         ))}
       </div>
-      <button type="button" className="primary push" onClick={() => onStart(hero, bot)}>Vào trận</button>
+      {invite
+        ? <div className="stack push">
+            <button type="button" className="primary" onClick={() => onFriend(hero)}>Vào phòng {invite}</button>
+            <button type="button" className="secondary" onClick={() => onStart(hero, bot)}>Đấu với máy</button>
+          </div>
+        : <div className="stack push">
+            <button type="button" className="primary" onClick={() => onStart(hero, bot)}>Đấu với máy</button>
+            <button type="button" className="secondary" onClick={() => onFriend(hero)}>Đấu với bạn bè</button>
+          </div>}
     </div>
   )
 }
 
 export function ResultScreen({ s, onReplay, onHome }: { s: MatchSummary; onReplay: () => void; onHome: () => void }) {
   const title = s.outcome === 'win' ? 'Chiến thắng!' : s.outcome === 'lose' ? 'Thua rồi' : 'Hòa'
-  const ended = s.koAt ? `${s.outcome === 'win' ? 'Hạ' : 'Bị hạ bởi'} máy (${BOTS[s.bot].name}) ở câu ${s.koAt}` : `Hết ${s.asked} câu · máy ${BOTS[s.bot].name}`
+  const foe = s.vs ?? `máy (${BOTS[s.bot].name})`
+  const ended = s.leftEarly ? `${s.vs} đã thoát trận` : s.koAt ? `${s.outcome === 'win' ? 'Hạ' : 'Bị hạ bởi'} ${foe} ở câu ${s.koAt}` : `Hết ${s.asked} câu · đấu với ${foe}`
   return (
     <div className="screen">
       <div className="brand">
@@ -92,7 +102,7 @@ export function ResultScreen({ s, onReplay, onHome }: { s: MatchSummary; onRepla
         </div>
       </>}
       <div className="stack push">
-        <button type="button" className="primary" onClick={onReplay}>Đấu lại</button>
+        <button type="button" className="primary" onClick={onReplay}>{s.vs ? 'Đấu trận mới với bạn' : 'Đấu lại'}</button>
         <button type="button" className="secondary" onClick={onHome}>Đổi trình độ</button>
       </div>
     </div>

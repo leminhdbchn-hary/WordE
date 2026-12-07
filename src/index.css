@@ -96,3 +96,14 @@ h1 { margin: 0; font-size: 36px; font-weight: 800; }
 .mistake { flex-direction: row; align-items: center; gap: 12px; }
 .mistake-text { display: flex; flex-direction: column; gap: 2px; }
 .icon-btn.round { border-radius: 50%; background: var(--card2); flex-shrink: 0; }
+
+/* Đấu với bạn */
+.answer.chosen { border-color: var(--gold); background: var(--card2); }
+.waiting { margin: 0; text-align: center; color: var(--gold); font-weight: 600; }
+.countdown.small-cd { font-size: 22px; }
+.text-input { width: 100%; padding: 14px 16px; border-radius: 12px; border: 2px solid var(--line); background: var(--card); color: inherit; font-size: 17px; box-sizing: border-box; }
+.code-input { text-align: center; font-size: 30px; font-weight: 800; letter-spacing: 8px; text-transform: uppercase; }
+.room-code { text-align: center; font-size: 44px; font-weight: 800; letter-spacing: 10px; color: var(--gold); margin: 4px 0; }
+.room-box { padding: 18px; border-radius: 16px; background: var(--card); display: flex; flex-direction: column; gap: 12px; align-items: stretch; text-align: center; }
+.error { margin: 0; padding: 10px 12px; border-radius: 10px; background: #5A2A2A; color: #FFD9D9; font-size: 14px; }
+.invite { padding: 12px 14px; border-radius: 12px; background: var(--card2); border: 2px solid var(--gold); font-weight: 600; }

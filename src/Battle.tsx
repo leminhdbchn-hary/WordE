@@ -6,6 +6,8 @@ import { canSpeak, speak } from './speech'
 import { botAnswer, finalScore, newFighter, outcome, resolveRound, castSpecial } from './game/engine'
 import type { HitEvent, Outcome } from './game/engine'
 import { Avatar, HpBar } from './components'
+import { flipEvents } from './net'
+import type { NetSession } from './net'
 // 3D chỉ tải khi vào trận, để các màn hình chọn mở nhanh
 const Arena3D = lazy(() => import('./arena3d/Arena3D'))
 import type { ArenaHandle } from './arena3d/Arena3D'
@@ -14,9 +16,14 @@ export interface Mistake { word: string; vi: string; picked: string | null }
 export interface MatchSummary {
   outcome: Outcome; score: number; correct: number; asked: number; timeMs: number; bestCombo: number
   mistakes: Mistake[]; koAt: number | null; level: Level; bot: BotLevel
+  /** Tên đối thủ khi đấu với bạn; leftEarly = đối thủ thoát giữa trận */
+  vs?: string; leftEarly?: boolean
 }
 
-type Phase = 'countdown' | 'question' | 'reveal'
+export interface PvpSetup { net: NetSession; questions: Question[]; oppHero: HeroId; oppName: string }
+
+// wait: chờ máy chủ phòng ra câu; answered: đã trả lời, chờ đối thủ
+type Phase = 'countdown' | 'wait' | 'question' | 'answered' | 'reveal'
 interface Fx { id: number; target: 'me' | 'bot'; text: string; kind: 'dmg' | 'info' }
 
 const QUESTION_HINT: Record<Question['kind'], string> = {
@@ -27,11 +34,15 @@ const QUESTION_HINT: Record<Question['kind'], string> = {
 const BOT_HEROES: HeroId[] = ['knight', 'axe', 'ninja', 'mage']
 const QUESTION_MS = SECONDS_PER_QUESTION * 1000
 
-export default function Battle({ level, hero, botLevel, onDone, onQuit }: {
-  level: Level; hero: HeroId; botLevel: BotLevel; onDone: (s: MatchSummary) => void; onQuit: () => void
+export default function Battle({ level, hero, botLevel, pvp, onDone, onQuit }: {
+  level: Level; hero: HeroId; botLevel: BotLevel; pvp?: PvpSetup; onDone: (s: MatchSummary) => void; onQuit: () => void
 }) {
-  const questions = useMemo<Question[]>(() => makeMatch(level, QUESTIONS_PER_MATCH, canSpeak()), [level])
-  const botHero = useMemo(() => BOT_HEROES[Math.floor(Math.random() * 4)], [])
+  const questions = useMemo<Question[]>(() => pvp?.questions ?? makeMatch(level, QUESTIONS_PER_MATCH, canSpeak()), [level, pvp])
+  const botHero = useMemo(() => pvp?.oppHero ?? BOT_HEROES[Math.floor(Math.random() * 4)], [pvp])
+  const net = pvp?.net
+  const isHost = net?.role === 'host'
+  const isGuest = net?.role === 'guest'
+  const [oppLeft, setOppLeft] = useState(false)
   const [fighters, setFighters] = useState<{ me: Fighter; bot: Fighter }>(() => ({ me: newFighter(hero), bot: newFighter(botHero) }))
   const [idx, setIdx] = useState(0)
   const [phase, setPhase] = useState<Phase>('countdown')
@@ -51,6 +62,12 @@ export default function Battle({ level, hero, botLevel, onDone, onQuit }: {
   const fxId = useRef(0)
   const ended = useRef(false)
   const arena = useRef<ArenaHandle>(null)
+  // trạng thái đấu với bạn (máy chủ phòng giữ câu trả lời của hai bên)
+  const myAns = useRef<{ opt: string | null; timeMs: number | null } | null>(null)
+  const oppAns = useRef<{ opt: string | null; timeMs: number | null } | null>(null)
+  const idxRef = useRef(0)
+  idxRef.current = idx
+  const graceTimer = useRef(0)
 
   const q = questions[idx]
 
@@ -73,7 +90,7 @@ export default function Battle({ level, hero, botLevel, onDone, onQuit }: {
     })
   }, [])
 
-  const finishMatch = useCallback((me: Fighter, bot: Fighter, asked: number) => {
+  const finishMatch = useCallback((me: Fighter, bot: Fighter, asked: number, leftEarly = false) => {
     if (ended.current) return
     ended.current = true
     const res = outcome(me, bot)
@@ -83,8 +100,9 @@ export default function Battle({ level, hero, botLevel, onDone, onQuit }: {
     setTimeout(() => onDone({
       outcome: res, score: finalScore(me, res, botLevel), correct: me.correct, asked, timeMs: me.totalTimeMs,
       bestCombo: me.bestCombo, mistakes: mistakes.current, koAt: ko ? asked : null, level, bot: botLevel,
-    }), 2600)
-  }, [botLevel, level, onDone])
+      vs: pvp?.oppName, leftEarly,
+    }), leftEarly ? 1200 : 2600)
+  }, [botLevel, level, onDone, pvp])
 
   useEffect(() => { arena.current?.setShield('me', fighters.me.shield) }, [fighters.me.shield])
   useEffect(() => { arena.current?.setShield('bot', fighters.bot.shield) }, [fighters.bot.shield])
@@ -92,7 +110,7 @@ export default function Battle({ level, hero, botLevel, onDone, onQuit }: {
   // đếm ngược 3 giây
   useEffect(() => {
     if (phase !== 'countdown') return
-    if (count === 0) { setPhase('question'); return }
+    if (count === 0) { setPhase(isGuest ? 'wait' : 'question'); return }
     const t = setTimeout(() => setCount((c) => c - 1), 700)
     return () => clearTimeout(t)
   }, [phase, count])
@@ -104,11 +122,24 @@ export default function Battle({ level, hero, botLevel, onDone, onQuit }: {
     setLeftMs(QUESTION_MS)
     setPicked(null)
     setBotPick(null)
-    const a = botAnswer(botLevel)
-    botRef.current = { correct: a.correct, timeMs: a.timeMs! }
     const { me, bot } = stateRef.current
     if (q.kind === 'listen') speak(q.word.word)
     setHidden(me.prophecyLeft > 0 ? shuffle(q.options.filter((o) => o !== q.answer)).slice(0, 2) : [])
+    if (net) {
+      myAns.current = null
+      if (isHost) {
+        oppAns.current = null
+        net.send({ t: 'q', idx })
+        // đối thủ mất mạng giữa câu: coi như hết giờ
+        clearTimeout(graceTimer.current)
+        graceTimer.current = window.setTimeout(() => {
+          if (!oppAns.current) { oppAns.current = { opt: null, timeMs: null }; hostResolveRef.current() }
+        }, QUESTION_MS + 3000)
+      }
+      return
+    }
+    const a = botAnswer(botLevel)
+    botRef.current = { correct: a.correct, timeMs: a.timeMs! }
     if (bot.specialReady) {
       const [b2, m2, ev] = castSpecial(bot, me, 'bot')
       setFighters({ me: m2, bot: b2 })
@@ -118,9 +149,55 @@ export default function Battle({ level, hero, botLevel, onDone, onQuit }: {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [phase, idx])
 
+  // Máy chủ phòng: khi đủ câu trả lời của hai bên thì tính kết quả và gửi cho khách
+  const hostResolve = () => {
+    if (!net || !isHost || !myAns.current || !oppAns.current || ended.current) return
+    const i = idxRef.current
+    const qq = questions[i]
+    const mine = myAns.current, theirs = oppAns.current
+    myAns.current = null; oppAns.current = null
+    clearTimeout(graceTimer.current)
+    const { me, bot } = stateRef.current
+    const r = resolveRound(me, bot,
+      { correct: mine.opt === qq.answer, timeMs: mine.timeMs },
+      { correct: theirs.opt === qq.answer, timeMs: theirs.timeMs })
+    const meNext = { ...r.me, prophecyLeft: Math.max(0, r.me.prophecyLeft - (me.prophecyLeft > 0 ? 1 : 0)) }
+    const botNext = { ...r.bot, prophecyLeft: Math.max(0, r.bot.prophecyLeft - (bot.prophecyLeft > 0 ? 1 : 0)) }
+    net.send({ t: 'r', idx: i, host: meNext, guest: botNext, events: r.events, hostPick: mine.opt, guestPick: theirs.opt })
+    showRound(meNext, botNext, r.events, mine.opt, theirs.opt, i)
+  }
+  const hostResolveRef = useRef(hostResolve)
+  hostResolveRef.current = hostResolve
+
+  /** Hiện kết quả một câu (dùng chung cho máy chủ và khách) */
+  const showRound = (meNext: Fighter, botNext: Fighter, events: HitEvent[], myOpt: string | null, oppOpt: string | null, i: number) => {
+    const qq = questions[i]
+    setPicked(myOpt)
+    setBotPick(oppOpt)
+    setFighters({ me: meNext, bot: botNext })
+    if (myOpt !== qq.answer) mistakes.current.push({ word: qq.word.word, vi: qq.word.vi, picked: myOpt })
+    showEvents(events)
+    setPhase('reveal')
+    const asked = i + 1
+    setTimeout(() => {
+      if (ended.current) return
+      if (meNext.hp <= 0 || botNext.hp <= 0 || asked >= questions.length) finishMatch(meNext, botNext, asked)
+      else if (isHost) { setIdx(asked); setPhase('question') }
+      else setPhase('wait')
+    }, REVEAL_MS + events.length * 250)
+  }
+
   const resolve = useCallback((opt: string | null) => {
     if (phase !== 'question' || ended.current) return
     const t = Math.min(QUESTION_MS, Math.round(performance.now() - startRef.current))
+    if (net) {
+      const a = { opt, timeMs: opt === null ? null : t }
+      setPicked(opt)
+      setPhase('answered')
+      if (isHost) { myAns.current = a; hostResolveRef.current() }
+      else net.send({ t: 'a', idx, ...a })
+      return
+    }
     const myA = { correct: opt === q.answer, timeMs: opt === null ? null : t }
     const b = botRef.current
     const wrong = q.options.filter((o) => o !== q.answer)
@@ -138,7 +215,49 @@ export default function Battle({ level, hero, botLevel, onDone, onQuit }: {
       if (meNext.hp <= 0 || r.bot.hp <= 0 || asked >= questions.length) finishMatch(meNext, r.bot, asked)
       else { setIdx(asked); setPhase('question') }
     }, REVEAL_MS + r.events.length * 250)
-  }, [phase, q, idx, questions.length, showEvents, finishMatch])
+  }, [phase, q, idx, questions.length, showEvents, finishMatch, net, isHost])
+
+  // nhận tin nhắn từ máy đối thủ
+  useEffect(() => {
+    if (!net) return
+    const off = net.on((m) => {
+      if (ended.current) return
+      const { me, bot } = stateRef.current
+      if (isHost) {
+        if (m.t === 'a' && m.idx === idxRef.current && !oppAns.current) {
+          oppAns.current = { opt: m.opt, timeMs: m.timeMs }
+          hostResolveRef.current()
+        } else if (m.t === 'sp') {
+          const [b2, m2, ev] = castSpecial(bot, me, 'bot')
+          if (!ev.length) return
+          setFighters({ me: m2, bot: b2 })
+          showEvents(ev)
+          net.send({ t: 's', host: m2, guest: b2, events: ev })
+          if (m2.hp <= 0) { setPhase('reveal'); setTimeout(() => finishMatch(m2, b2, idxRef.current + 1), 1200) }
+        }
+      } else {
+        if (m.t === 'q') { setIdx(m.idx); setPhase('question') }
+        else if (m.t === 'r') showRound(m.guest, m.host, flipEvents(m.events), m.guestPick, m.hostPick, m.idx)
+        else if (m.t === 's') {
+          setFighters({ me: m.guest, bot: m.host })
+          showEvents(flipEvents(m.events))
+          if (m.guest.hp <= 0 || m.host.hp <= 0) { setPhase('reveal'); setTimeout(() => finishMatch(m.guest, m.host, idxRef.current + 1), 1200) }
+        }
+      }
+      if (m.t === 'bye') leave()
+    })
+    const leave = () => {
+      if (ended.current) return
+      setOppLeft(true)
+      const s = stateRef.current
+      finishMatch(s.me, { ...s.bot, hp: 0 }, idxRef.current + 1, true)
+    }
+    const offClose = net.onClose(leave)
+    return () => { off(); offClose() }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [net])
+
+  useEffect(() => () => { clearTimeout(graceTimer.current) }, [])
 
   // đồng hồ
   useEffect(() => {
@@ -154,15 +273,18 @@ export default function Battle({ level, hero, botLevel, onDone, onQuit }: {
   const special = () => {
     if (phase !== 'question') return
     const { me, bot } = stateRef.current
+    if (me.hero === 'mage' && me.specialReady) setHidden(shuffle(q.options.filter((o) => o !== q.answer)).slice(0, 2))
+    if (isGuest) { net!.send({ t: 'sp' }); setFighters({ me: { ...me, specialReady: false }, bot }); return }
     const [m2, b2, ev] = castSpecial(me, bot, 'me')
     setFighters({ me: m2, bot: b2 })
-    if (m2.hero === 'mage') setHidden(shuffle(q.options.filter((o) => o !== q.answer)).slice(0, 2))
+    if (isHost) net!.send({ t: 's', host: m2, guest: b2, events: ev })
     showEvents(ev)
     if (b2.hp <= 0) { setPhase('reveal'); setTimeout(() => finishMatch(m2, b2, idx + 1), 1200) }
   }
 
   const { me, bot } = fighters
   const optClass = (o: string) => {
+    if (phase === 'answered') return o === picked ? 'chosen' : 'dim'
     if (phase !== 'reveal') return ''
     if (o === q.answer) return 'right'
     if (o === picked) return 'wrong'
@@ -171,8 +293,10 @@ export default function Battle({ level, hero, botLevel, onDone, onQuit }: {
 
   const center = (
     <div className="arena-center">
-      {phase === 'countdown'
+      {oppLeft ? <span className="countdown small-cd">Đối thủ đã thoát</span>
+        : phase === 'countdown'
         ? <span className="countdown">{count || 'Đấu!'}</span>
+        : phase === 'wait' ? <small>Chờ câu tiếp theo…</small>
         : <>
           <small>Câu {idx + 1}/{questions.length}</small>
           <span className="timer">{Math.ceil(leftMs / 1000)}s</span>
@@ -199,7 +323,7 @@ export default function Battle({ level, hero, botLevel, onDone, onQuit }: {
     <div className="screen battle">
       <div className="grid2 tight">
         <HpBar label="Bạn" hp={me.hp} color="#5FD4B0" />
-        <HpBar label={`Máy (${BOTS[botLevel].name})`} hp={bot.hp} color="#FF8A65" right />
+        <HpBar label={pvp ? pvp.oppName : `Máy (${BOTS[botLevel].name})`} hp={bot.hp} color="#FF8A65" right />
       </div>
       <Suspense fallback={arena2D}>
         <Arena3D ref={arena} me={me.hero} bot={botHero} fallback={arena2D}>
@@ -213,7 +337,8 @@ export default function Battle({ level, hero, botLevel, onDone, onQuit }: {
         <span className="chip">Combo ×{me.combo}</span>
         <span className="muted small">{KIND_LABEL[q.kind]}</span>
       </div>
-      {phase !== 'countdown' && <>
+      {phase === 'answered' && <p className="waiting">Đã chọn. Chờ đối thủ trả lời…</p>}
+      {phase !== 'countdown' && phase !== 'wait' && <>
         <div className="question">
           <small>{QUESTION_HINT[q.kind]}</small>
           {q.kind === 'listen'
@@ -228,7 +353,7 @@ export default function Battle({ level, hero, botLevel, onDone, onQuit }: {
           {q.options.map((o) => (
             <button key={o} type="button" className={`answer ${optClass(o)}`} disabled={phase !== 'question' || hidden.includes(o)} style={hidden.includes(o) ? { visibility: 'hidden' } : undefined} onClick={() => resolve(o)}>
               {o}
-              {phase === 'reveal' && botPick === o && <span className="bot-tag">Máy</span>}
+              {phase === 'reveal' && botPick === o && <span className="bot-tag">{pvp ? 'Bạn ấy' : 'Máy'}</span>}
             </button>
           ))}
         </div>
@@ -237,7 +362,7 @@ export default function Battle({ level, hero, botLevel, onDone, onQuit }: {
         <button type="button" className={`special ${me.specialReady ? 'ready' : ''}`} disabled={!me.specialReady || phase !== 'question'} onClick={special}>
           {me.specialReady ? `Dùng chiêu: ${heroById(me.hero).special.split(':')[0]}` : `Chiêu đặc biệt (đúng ${5 - (me.combo % 5)} câu nữa)`}
         </button>
-        <button type="button" className="link" onClick={onQuit}>Thoát</button>
+        <button type="button" className="link" onClick={() => { net?.close(); onQuit() }}>Thoát</button>
       </div>
     </div>
   )
