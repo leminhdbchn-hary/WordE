@@ -1,0 +1,100 @@
+import { useEffect, useState } from 'react'
+import type { BotLevel, HeroId, Level } from './game/types'
+import { BOTS, HEROES, LEVELS } from './game/rules'
+import { Avatar, BackButton } from './components'
+import type { MatchSummary } from './Battle'
+import { canSpeak, speak } from './speech'
+
+export function LevelScreen({ initial, onNext }: { initial: Level; onNext: (l: Level) => void }) {
+  const [picked, setPicked] = useState<Level>(initial)
+  return (
+    <div className="screen">
+      <div className="brand">
+        <svg width="64" height="64" viewBox="0 0 24 24" fill="none" stroke="#F5B83D" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M14.5 17.5 3 6V3h3l11.5 11.5" /><path d="m13 19 6-6" /><path d="m16 16 4 4" /><path d="m19 21 2-2" /><path d="M9.5 17.5 21 6V3h-3L6.5 14.5" /><path d="m11 19-6-6" /><path d="m8 16-4 4" /><path d="m5 21-2-2" /></svg>
+        <h1>Word Duel</h1>
+        <p className="muted">Đấu trí tiếng Anh 1–1</p>
+      </div>
+      <p className="label">Chọn trình độ</p>
+      <div className="stack">
+        {LEVELS.map((l) => (
+          <button key={l.code} type="button" disabled={!l.ready} className={`level ${picked === l.code ? 'on' : ''}`} onClick={() => setPicked(l.code)}>
+            <span className="level-code">{l.code}</span>
+            <span className="level-text"><b>{l.name}</b><small>{l.desc}</small></span>
+          </button>
+        ))}
+      </div>
+      <button type="button" className="primary push" onClick={() => onNext(picked)}>Tiếp tục</button>
+    </div>
+  )
+}
+
+export function HeroScreen({ level, initialHero, initialBot, onBack, onStart }: {
+  level: Level; initialHero: HeroId; initialBot: BotLevel; onBack: () => void; onStart: (h: HeroId, b: BotLevel) => void
+}) {
+  // tải trước phần 3D trong lúc người chơi chọn nhân vật
+  useEffect(() => { import('./arena3d/Arena3D').catch(() => {}) }, [])
+  const [hero, setHero] = useState(initialHero)
+  const [bot, setBot] = useState(initialBot)
+  const h = HEROES.find((x) => x.id === hero)!
+  return (
+    <div className="screen">
+      <div className="topbar"><BackButton onClick={onBack} /><h1 className="h2">Chọn nhân vật</h1><span className="chip">{level}</span></div>
+      <div className="grid2">
+        {HEROES.map((x) => (
+          <button key={x.id} type="button" className={`hero ${hero === x.id ? 'on' : ''}`} onClick={() => setHero(x.id)}>
+            <Avatar hero={x.id} />
+            <b>{x.name}</b>
+            <small>{x.passive}</small>
+          </button>
+        ))}
+      </div>
+      <p className="special-note">Chiêu đặc biệt: {h.special}</p>
+      <p className="label">Đối thủ máy</p>
+      <div className="grid3">
+        {(Object.keys(BOTS) as BotLevel[]).map((b) => (
+          <button key={b} type="button" className={`pill ${bot === b ? 'on' : ''}`} onClick={() => setBot(b)}>{BOTS[b].name}</button>
+        ))}
+      </div>
+      <button type="button" className="primary push" onClick={() => onStart(hero, bot)}>Vào trận</button>
+    </div>
+  )
+}
+
+export function ResultScreen({ s, onReplay, onHome }: { s: MatchSummary; onReplay: () => void; onHome: () => void }) {
+  const title = s.outcome === 'win' ? 'Chiến thắng!' : s.outcome === 'lose' ? 'Thua rồi' : 'Hòa'
+  const ended = s.koAt ? `${s.outcome === 'win' ? 'Hạ' : 'Bị hạ bởi'} máy (${BOTS[s.bot].name}) ở câu ${s.koAt}` : `Hết ${s.asked} câu · máy ${BOTS[s.bot].name}`
+  return (
+    <div className="screen">
+      <div className="brand">
+        <h1 className={s.outcome === 'win' ? 'gold' : ''}>{title}</h1>
+        <p className="muted">{ended} · Trình độ {s.level}</p>
+      </div>
+      <div className="grid2">
+        <div className="stat"><small>Điểm</small><b>{s.score.toLocaleString('vi-VN')}</b></div>
+        <div className="stat"><small>Câu đúng</small><b>{s.correct}/{s.asked}</b></div>
+        <div className="stat"><small>Thời gian</small><b>{Math.round(s.timeMs / 1000)} giây</b></div>
+        <div className="stat"><small>Combo dài nhất</small><b>×{s.bestCombo}</b></div>
+      </div>
+      {s.mistakes.length > 0 && <>
+        <p className="label">Ôn lại câu sai</p>
+        <div className="stack review">
+          {s.mistakes.map((m, i) => (
+            <div key={i} className="mistake">
+              {canSpeak() && <button type="button" className="icon-btn round" aria-label={`Nghe phát âm ${m.word}`} onClick={() => speak(m.word)}>
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M11 5 6 9H2v6h4l5 4z" /><path d="M15.5 8.5a5 5 0 0 1 0 7M19 5a10 10 0 0 1 0 14" /></svg>
+              </button>}
+              <div className="mistake-text">
+                <b>{m.word}</b>
+                <span>{m.vi}{m.picked ? ` · bạn chọn "${m.picked}"` : ' · hết giờ'}</span>
+              </div>
+            </div>
+          ))}
+        </div>
+      </>}
+      <div className="stack push">
+        <button type="button" className="primary" onClick={onReplay}>Đấu lại</button>
+        <button type="button" className="secondary" onClick={onHome}>Đổi trình độ</button>
+      </div>
+    </div>
+  )
+}
