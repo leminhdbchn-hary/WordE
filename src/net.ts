@@ -101,10 +101,13 @@ export class NetSession {
 
   private attach(c: DataConnection) {
     this.conn = c
-    c.on('data', (d) => {
+    const deliver = (d: unknown) => {
       if (this.handlers.size === 0) this.queue.push(d as Msg)
       else this.handlers.forEach((h) => h(d as Msg))
-    })
+    }
+    // ?lag=ms: giả lập mạng chậm khi thử nghiệm
+    const lag = Number(new URLSearchParams(location.search).get('lag') || 0)
+    c.on('data', (d) => { if (lag) setTimeout(() => deliver(d), lag); else deliver(d) })
     c.on('close', () => this.lost())
     c.on('error', () => this.lost())
     this.peer?.on('disconnected', () => { if (!this.closed) this.peer?.reconnect() })

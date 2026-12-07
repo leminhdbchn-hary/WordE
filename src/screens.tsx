@@ -24,6 +24,7 @@ export function LevelScreen({ initial, onNext }: { initial: Level; onNext: (l: L
         ))}
       </div>
       <button type="button" className="primary push" onClick={() => onNext(picked)}>Tiếp tục</button>
+      <small className="muted version">Phiên bản {__BUILD__}</small>
     </div>
   )
 }

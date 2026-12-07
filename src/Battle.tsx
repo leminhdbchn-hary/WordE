@@ -68,6 +68,7 @@ export default function Battle({ level, hero, botLevel, pvp, onDone, onQuit }: {
   const oppAns = useRef<{ opt: string | null; timeMs: number | null } | null>(null)
   const idxRef = useRef(0)
   idxRef.current = idx
+  const pendingQ = useRef<number | null>(null)
   const phaseRef = useRef<Phase>('countdown')
   phaseRef.current = phase
   const graceTimer = useRef(0)
@@ -190,6 +191,7 @@ export default function Battle({ level, hero, botLevel, pvp, onDone, onQuit }: {
       if (ended.current) return
       if (meNext.hp <= 0 || botNext.hp <= 0 || asked >= questions.length) finishMatch(meNext, botNext, asked)
       else if (isHost) { setIdx(asked); setPhase('question') }
+      else if (pendingQ.current !== null) { const n = pendingQ.current; pendingQ.current = null; setIdx(n); setPhase('question') }
       else setPhase('wait')
     }, REVEAL_MS + events.length * 250)
   }
@@ -231,7 +233,7 @@ export default function Battle({ level, hero, botLevel, pvp, onDone, onQuit }: {
       if (ended.current) return
       const { me, bot } = stateRef.current
       if (isHost) {
-        if (m.t === 'ready' && !myAns.current && !oppAns.current && phaseRef.current !== 'countdown') {
+        if (m.t === 'ready' && !oppAns.current && (phaseRef.current === 'question' || phaseRef.current === 'answered')) {
           // khách vào muộn / lỡ câu hỏi: gửi lại câu hiện tại
           net.send({ t: 'q', idx: idxRef.current })
         } else if (m.t === 'a' && m.idx === idxRef.current && !oppAns.current) {
@@ -248,7 +250,10 @@ export default function Battle({ level, hero, botLevel, pvp, onDone, onQuit }: {
         }
       } else {
         if (m.t === 'q') {
-          if (m.idx === idxRef.current && phaseRef.current !== 'wait' && phaseRef.current !== 'countdown') return
+          const ph = phaseRef.current
+          // câu mới tới khi mình còn đang xem kết quả câu trước: đợi xem xong rồi mới chuyển
+          if (ph === 'reveal') { if (m.idx > idxRef.current) pendingQ.current = m.idx; return }
+          if (m.idx === idxRef.current && ph !== 'wait' && ph !== 'countdown') return
           setIdx(m.idx); setPhase('question')
         } else if (m.t === 'done') { if (m.idx === idxRef.current) setOppDone(true) }
         else if (m.t === 'r') showRound(m.guest, m.host, flipEvents(m.events), m.guestPick, m.hostPick, m.idx)
@@ -272,6 +277,13 @@ export default function Battle({ level, hero, botLevel, pvp, onDone, onQuit }: {
   }, [net])
 
   useEffect(() => () => { clearTimeout(graceTimer.current) }, [])
+
+  // khách đang chờ câu hỏi: cứ 2 giây hỏi lại máy chủ phòng một lần
+  useEffect(() => {
+    if (!isGuest || phase !== 'wait') return
+    const iv = setInterval(() => net!.send({ t: 'ready' }), 2000)
+    return () => clearInterval(iv)
+  }, [isGuest, phase, net])
 
   // đồng hồ
   useEffect(() => {

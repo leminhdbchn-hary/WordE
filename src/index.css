@@ -108,3 +108,4 @@ h1 { margin: 0; font-size: 36px; font-weight: 800; }
 .error { margin: 0; padding: 10px 12px; border-radius: 10px; background: #5A2A2A; color: #FFD9D9; font-size: 14px; }
 .invite { padding: 12px 14px; border-radius: 12px; background: var(--card2); border: 2px solid var(--gold); font-weight: 600; }
 .opp-done { color: var(--red); font-weight: 700; }
+.version { text-align: center; font-size: 11px; opacity: .6; }
