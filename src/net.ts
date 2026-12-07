@@ -19,6 +19,8 @@ export type Msg =
   | { t: 'r'; idx: number; host: Fighter; guest: Fighter; events: HitEvent[]; hostPick: string | null; guestPick: string | null }
   | { t: 'sp' }
   | { t: 's'; host: Fighter; guest: Fighter; events: HitEvent[] }
+  | { t: 'ready' }
+  | { t: 'done'; idx: number }
   | { t: 'rematch' }
   | { t: 'bye' }
 
@@ -46,6 +48,8 @@ export class NetSession {
   peer: Peer | null = null
   conn: DataConnection | null = null
   private handlers = new Set<(m: Msg) => void>()
+  // tin nhắn tới lúc chưa có màn hình nào lắng nghe (đang chuyển màn) thì giữ lại
+  private queue: Msg[] = []
   private closeHandlers = new Set<() => void>()
   closed = false
 
@@ -97,7 +101,10 @@ export class NetSession {
 
   private attach(c: DataConnection) {
     this.conn = c
-    c.on('data', (d) => this.handlers.forEach((h) => h(d as Msg)))
+    c.on('data', (d) => {
+      if (this.handlers.size === 0) this.queue.push(d as Msg)
+      else this.handlers.forEach((h) => h(d as Msg))
+    })
     c.on('close', () => this.lost())
     c.on('error', () => this.lost())
     this.peer?.on('disconnected', () => { if (!this.closed) this.peer?.reconnect() })
@@ -110,7 +117,12 @@ export class NetSession {
   }
 
   send(m: Msg) { if (this.conn?.open) this.conn.send(m) }
-  on(h: (m: Msg) => void) { this.handlers.add(h); return () => { this.handlers.delete(h) } }
+  on(h: (m: Msg) => void) {
+    this.handlers.add(h)
+    const q = this.queue.splice(0)
+    if (q.length) setTimeout(() => q.forEach((m) => h(m)), 0)
+    return () => { this.handlers.delete(h) }
+  }
   onClose(h: () => void) { this.closeHandlers.add(h); return () => { this.closeHandlers.delete(h) } }
 
   /** silent = trận đã kết thúc bình thường, không báo "thoát" cho đối thủ */

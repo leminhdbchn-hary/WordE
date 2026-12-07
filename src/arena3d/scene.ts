@@ -140,10 +140,10 @@ export class ArenaScene {
     const touch = matchMedia('(pointer: coarse)').matches
     const dpr = window.devicePixelRatio || 1
     this.renderer = new THREE.WebGLRenderer({ antialias: dpr < 2, alpha: false, powerPreference: 'high-performance' })
-    this.renderer.setPixelRatio(Math.min(dpr, touch ? 1.5 : 2))
+    this.renderer.setPixelRatio(Math.min(dpr, touch ? 1.25 : 2))
     this.shadowSize = touch ? 512 : 1024
     this.renderer.shadowMap.enabled = true
-    this.renderer.shadowMap.type = THREE.PCFSoftShadowMap
+    this.renderer.shadowMap.type = touch ? THREE.BasicShadowMap : THREE.PCFSoftShadowMap
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping
     this.renderer.toneMappingExposure = 1.3
     host.appendChild(this.renderer.domElement)

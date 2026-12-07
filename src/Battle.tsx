@@ -43,6 +43,7 @@ export default function Battle({ level, hero, botLevel, pvp, onDone, onQuit }: {
   const isHost = net?.role === 'host'
   const isGuest = net?.role === 'guest'
   const [oppLeft, setOppLeft] = useState(false)
+  const [oppDone, setOppDone] = useState(false)
   const [fighters, setFighters] = useState<{ me: Fighter; bot: Fighter }>(() => ({ me: newFighter(hero), bot: newFighter(botHero) }))
   const [idx, setIdx] = useState(0)
   const [phase, setPhase] = useState<Phase>('countdown')
@@ -67,6 +68,8 @@ export default function Battle({ level, hero, botLevel, pvp, onDone, onQuit }: {
   const oppAns = useRef<{ opt: string | null; timeMs: number | null } | null>(null)
   const idxRef = useRef(0)
   idxRef.current = idx
+  const phaseRef = useRef<Phase>('countdown')
+  phaseRef.current = phase
   const graceTimer = useRef(0)
 
   const q = questions[idx]
@@ -110,7 +113,10 @@ export default function Battle({ level, hero, botLevel, pvp, onDone, onQuit }: {
   // đếm ngược 3 giây
   useEffect(() => {
     if (phase !== 'countdown') return
-    if (count === 0) { setPhase(isGuest ? 'wait' : 'question'); return }
+    if (count === 0) {
+      if (isGuest) { setPhase((p) => (p === 'countdown' ? 'wait' : p)); net!.send({ t: 'ready' }) } else setPhase('question')
+      return
+    }
     const t = setTimeout(() => setCount((c) => c - 1), 700)
     return () => clearTimeout(t)
   }, [phase, count])
@@ -127,6 +133,7 @@ export default function Battle({ level, hero, botLevel, pvp, onDone, onQuit }: {
     setHidden(me.prophecyLeft > 0 ? shuffle(q.options.filter((o) => o !== q.answer)).slice(0, 2) : [])
     if (net) {
       myAns.current = null
+      setOppDone(false)
       if (isHost) {
         oppAns.current = null
         net.send({ t: 'q', idx })
@@ -194,7 +201,7 @@ export default function Battle({ level, hero, botLevel, pvp, onDone, onQuit }: {
       const a = { opt, timeMs: opt === null ? null : t }
       setPicked(opt)
       setPhase('answered')
-      if (isHost) { myAns.current = a; hostResolveRef.current() }
+      if (isHost) { myAns.current = a; net.send({ t: 'done', idx }); hostResolveRef.current() }
       else net.send({ t: 'a', idx, ...a })
       return
     }
@@ -224,8 +231,12 @@ export default function Battle({ level, hero, botLevel, pvp, onDone, onQuit }: {
       if (ended.current) return
       const { me, bot } = stateRef.current
       if (isHost) {
-        if (m.t === 'a' && m.idx === idxRef.current && !oppAns.current) {
+        if (m.t === 'ready' && !myAns.current && !oppAns.current && phaseRef.current !== 'countdown') {
+          // khách vào muộn / lỡ câu hỏi: gửi lại câu hiện tại
+          net.send({ t: 'q', idx: idxRef.current })
+        } else if (m.t === 'a' && m.idx === idxRef.current && !oppAns.current) {
           oppAns.current = { opt: m.opt, timeMs: m.timeMs }
+          setOppDone(true)
           hostResolveRef.current()
         } else if (m.t === 'sp') {
           const [b2, m2, ev] = castSpecial(bot, me, 'bot')
@@ -236,7 +247,10 @@ export default function Battle({ level, hero, botLevel, pvp, onDone, onQuit }: {
           if (m2.hp <= 0) { setPhase('reveal'); setTimeout(() => finishMatch(m2, b2, idxRef.current + 1), 1200) }
         }
       } else {
-        if (m.t === 'q') { setIdx(m.idx); setPhase('question') }
+        if (m.t === 'q') {
+          if (m.idx === idxRef.current && phaseRef.current !== 'wait' && phaseRef.current !== 'countdown') return
+          setIdx(m.idx); setPhase('question')
+        } else if (m.t === 'done') { if (m.idx === idxRef.current) setOppDone(true) }
         else if (m.t === 'r') showRound(m.guest, m.host, flipEvents(m.events), m.guestPick, m.hostPick, m.idx)
         else if (m.t === 's') {
           setFighters({ me: m.guest, bot: m.host })
@@ -296,10 +310,11 @@ export default function Battle({ level, hero, botLevel, pvp, onDone, onQuit }: {
       {oppLeft ? <span className="countdown small-cd">Đối thủ đã thoát</span>
         : phase === 'countdown'
         ? <span className="countdown">{count || 'Đấu!'}</span>
-        : phase === 'wait' ? <small>Chờ câu tiếp theo…</small>
+        : phase === 'wait' ? <small>Chờ câu hỏi…</small>
         : <>
           <small>Câu {idx + 1}/{questions.length}</small>
           <span className="timer">{Math.ceil(leftMs / 1000)}s</span>
+          {pvp && oppDone && (phase === 'question' || phase === 'answered') && <small className="opp-done">{pvp.oppName} đã trả lời!</small>}
         </>}
     </div>
   )
