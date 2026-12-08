@@ -7,6 +7,7 @@ import type { Move } from './characters'
 import { Vfx } from './vfx'
 
 export type Side = 'me' | 'bot'
+type Skill = 'dragon' | 'phoenix' | 'beam' | 'meteor' | 'cross'
 const ONE_SHOT: Move[] = ['attack', 'hit', 'special']
 const loader = new GLTFLoader()
 const cache = new Map<string, Promise<GLTF>>()
@@ -120,7 +121,11 @@ class Fighter3D {
   // nhân vật 2D
   sprite?: { rig: THREE.Group; body: THREE.Group; plane: THREE.Mesh; mat: THREE.MeshBasicMaterial; shadow: THREE.Mesh; height: number; hand: THREE.Vector3; palm: THREE.Vector3; poses?: Record<Pose, THREE.Texture> }
   sMove: Move = 'idle'
+  skillTurn = -1 // lượt chiêu đặc biệt (xoay vòng giữa các skill)
   sT = 0
+
+  aura: THREE.Mesh
+  auraT = Math.random() * 6
 
   side: Side
   constructor(side: Side, x: number) {
@@ -129,6 +134,25 @@ class Fighter3D {
     this.root.position.x = x
     // quay chéo khoảng 30° về phía người xem để thấy rõ mặt nhân vật
     this.root.rotation.y = side === 'me' ? Math.PI / 2 - TURN_TO_VIEWER : -Math.PI / 2 + TURN_TO_VIEWER
+    // vòng sáng dưới chân (ảnh của Minh), luôn quay về phía người xem
+    const tex = texLoader.load('fx/ring.webp'); tex.colorSpace = THREE.SRGBColorSpace
+    const W = 1.9
+    this.aura = new THREE.Mesh(new THREE.PlaneGeometry(W, W * 250 / 720), new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false, toneMapped: false, blending: THREE.AdditiveBlending }))
+    this.aura.position.set(0, 0.06, -0.3)
+    this.aura.renderOrder = -1
+    const holder = new THREE.Group()
+    holder.rotation.y = -this.root.rotation.y
+    holder.add(this.aura)
+    this.root.add(holder)
+  }
+
+  private updateAura(dt: number) {
+    this.auraT += dt
+    const m = this.aura.material as THREE.MeshBasicMaterial
+    m.opacity = 0.65 + 0.3 * Math.sin(this.auraT * 2.4)
+    const sc = 1 + 0.03 * Math.sin(this.auraT * 2.4)
+    this.aura.scale.set(sc, sc, 1)
+    this.aura.position.x = this.sprite ? this.sprite.body.position.x : 0
   }
 
   async init(hero: Skin) {
@@ -291,6 +315,7 @@ class Fighter3D {
   }
 
   update(dt: number) {
+    this.updateAura(dt)
     if (this.sprite) return this.updateSprite(dt)
     this.mixer?.update(dt)
     // lao lên phía đối thủ rồi lùi về
@@ -355,10 +380,9 @@ export class ArenaScene {
 
   private buildWorld() {
     const s = this.scene
-    s.background = new THREE.Color(0x12172b)
-    s.fog = new THREE.Fog(0x12172b, 9, 22)
+    s.background = new THREE.Color(0x141c3c)
     this.camera.position.set(0, 1.9, 5.4)
-    this.camera.lookAt(0, 1.15, 0)
+    this.camera.lookAt(0, 1.3, 0)
 
     s.add(new THREE.HemisphereLight(0xdde5ff, 0x4a5580, 2.2))
     // đèn rọi từ phía người xem để mặt nhân vật sáng rõ
@@ -376,44 +400,25 @@ export class ArenaScene {
     Object.assign(sun.shadow.camera, { left: -5, right: 5, top: 5, bottom: -5 })
     s.add(sun)
 
-    // sàn đấu tròn bằng đá, viền vàng
-    const floor = new THREE.Mesh(new THREE.CylinderGeometry(4.2, 4.5, 0.5, 48), new THREE.MeshStandardMaterial({ color: 0x2a3359, roughness: 0.9 }))
-    floor.position.y = -0.25
+    // phông sân đấu (ảnh của Minh): lâu đài đêm trăng, sàn tròn viền vàng
+    loadTex('fx/arena-bg.webp').then((t) => { this.bgTex = t; s.background = t; this.fitBackground() }).catch(() => {})
+    // sàn vô hình chỉ để nhận bóng đổ của nhân vật 3D
+    const floor = new THREE.Mesh(new THREE.PlaneGeometry(20, 20), new THREE.ShadowMaterial({ opacity: 0.35 }))
+    floor.rotation.x = -Math.PI / 2
     floor.receiveShadow = true
     s.add(floor)
-    const ring = new THREE.Mesh(new THREE.TorusGeometry(4.22, 0.06, 8, 64), new THREE.MeshStandardMaterial({ color: 0xf5b83d, emissive: 0xf5b83d, emissiveIntensity: 0.35 }))
-    ring.rotation.x = Math.PI / 2
-    s.add(ring)
-    const inner = new THREE.Mesh(new THREE.CircleGeometry(1.2, 32), new THREE.MeshStandardMaterial({ color: 0x23305a, roughness: 1 }))
-    inner.rotation.x = -Math.PI / 2
-    inner.position.y = 0.005
-    inner.receiveShadow = true
-    s.add(inner)
-    const ground = new THREE.Mesh(new THREE.PlaneGeometry(60, 60), new THREE.MeshStandardMaterial({ color: 0x0e1222, roughness: 1 }))
-    ground.rotation.x = -Math.PI / 2
-    ground.position.y = -0.5
-    s.add(ground)
+  }
 
-    // cột đá và đuốc phía sau
-    const stone = new THREE.MeshStandardMaterial({ color: 0x3a4470, roughness: 0.8 })
-    for (let i = 0; i < 7; i++) {
-      const a = Math.PI * (0.15 + (0.7 * i) / 6)
-      const x = Math.cos(a) * 6.2
-      const z = -Math.sin(a) * 5.2
-      const pillar = new THREE.Mesh(new THREE.BoxGeometry(0.6, 3.4, 0.6), stone)
-      pillar.position.set(x, 1.2, z)
-      pillar.castShadow = true
-      s.add(pillar)
-      if (i % 2 === 0) {
-        const flame = new THREE.Mesh(new THREE.SphereGeometry(0.14, 12, 8), new THREE.MeshBasicMaterial({ color: 0xffb347 }))
-        flame.position.set(x, 3.1, z + 0.35)
-        s.add(flame)
-        const light = new THREE.PointLight(0xff9a3c, 6, 7, 1.6)
-        light.position.copy(flame.position)
-        s.add(light)
-        this.torches.push(light)
-      }
-    }
+  bgTex?: THREE.Texture
+  /** Phủ kín khung hình bằng ảnh nền, giữ đúng tỉ lệ (cắt bớt hai bên hoặc trên dưới) */
+  private fitBackground() {
+    const t = this.bgTex
+    if (!t) return
+    const img = t.image as { width: number; height: number }
+    const view = this.camera.aspect, pic = img.width / img.height
+    t.matrixAutoUpdate = true
+    if (view < pic) { t.repeat.set(view / pic, 1); t.offset.set((1 - view / pic) / 2, 0) }
+    else { t.repeat.set(1, pic / view); t.offset.set(0, (1 - pic / view) * 0.35) }
   }
 
   async setHeroes(me: Skin, bot: Skin) {
@@ -436,44 +441,61 @@ export class ArenaScene {
       if (hits) { foe.play('hit'); fx.impact(foe.chest(), color, power) }
       else { fx.impact(foe.chest(), '#7fb2ff', power * 0.7); fx.ring(foe.chest(), '#bfe0ff', 1.8, 0.5) }
     }
-    if (me.cfg?.projectile) {
-      // tụ lực ở đầu gậy và bàn tay, rồi ra chưởng từ bàn tay
-      if (!big) {
-        const fly = 260
+    const groundAt = () => new THREE.Vector3(foe.root.position.x, 0.03, foe.root.position.z)
+    const caster = !!me.cfg?.projectile
+    if (!big) {
+      if (caster) {
+        // tụ lực ở đầu gậy và bàn tay, rồi phóng cầu chưởng từ bàn tay
+        const fly = 280
         fx.charge(() => me.palm(), color, impact - fly)
         fx.charge(() => me.hand(), color, impact - fly)
         setTimeout(() => {
           fx.pop(me.palm(), color, 0.3, 1.1, 0.2)
           fx.orb(me.palm(), () => foe.chest(), color, fly, 0.55, () => land(1))
         }, impact - fly)
-      } else if (me.cfg?.beast) {
-        // chưởng hiện hình rồng / phượng hoàng
-        const fly = 650
-        fx.charge(() => me.palm(), color, impact - fly, true)
-        fx.charge(() => me.hand(), color, impact - fly)
-        setTimeout(() => {
-          fx.flash(0.12); fx.shake(0.03)
-          fx.beast(me.cfg!.beast!, me.palm(), () => foe.chest(), color, fly, () => { land(1.9); fx.ring(new THREE.Vector3(foe.root.position.x, 0.03, foe.root.position.z), color, 2.8, 0.6, true) })
-        }, impact - fly)
       } else {
-        fx.charge(() => me.palm(), color, impact - 80, true)
-        fx.charge(() => me.hand(), color, impact - 80)
-        setTimeout(() => { fx.flash(0.1); fx.shake(0.03); fx.beam(() => me.palm(), () => foe.chest(), color, 650) }, impact - 80)
-        setTimeout(() => { land(1.6) }, impact)
-        setTimeout(() => { if (hits) fx.impact(foe.chest(), color, 0.8) }, impact + 300)
+        setTimeout(() => { fx.imgSlash(foe.chest(), dir, 1.5, 0.35); land(0.9) }, impact)
       }
-    } else {
-      if (big) fx.charge(() => me.hand(), color, impact - 60, true)
-      setTimeout(() => {
-        const at = foe.chest()
-        fx.slash(at, color, dir, big ? 1.5 : 1.15, 0.6)
-        if (big) {
-          setTimeout(() => fx.slash(foe.chest(), '#ffffff', dir === 1 ? -1 : 1, 1.3, 0.2), 90)
-          fx.ring(new THREE.Vector3(foe.root.position.x, 0.03, foe.root.position.z), color, 2.6, 0.55, true)
-        }
-        land(big ? 1.6 : 0.9)
-      }, impact)
+      return
     }
+    // chiêu đặc biệt: mỗi lần tung một skill khác nhau
+    const list: Skill[] = caster ? ['dragon', 'phoenix', 'beam', 'meteor'] : ['cross', 'dragon', 'phoenix']
+    if (me.skillTurn < 0) me.skillTurn = Math.max(0, list.indexOf(me.cfg?.beast ?? 'cross'))
+    const skill = list[me.skillTurn++ % list.length]
+    const from = () => (caster ? me.palm() : me.hand())
+    const lead = caster ? Math.max(200, impact - 650) : 120
+    const fly = impact - lead
+    fx.charge(from, color, lead, true)
+    if (caster) fx.charge(() => me.hand(), color, lead)
+    setTimeout(() => {
+      fx.flash(0.1); fx.shake(0.03)
+      switch (skill) {
+        case 'dragon': case 'phoenix':
+          // chưởng hiện hình rồng / phượng hoàng
+          fx.beast(skill, from(), () => foe.chest(), caster ? color : '#ffd36b', fly, () => { land(1.9); fx.ring(groundAt(), color, 2.8, 0.6, true) })
+          break
+        case 'beam':
+          fx.beam(from, () => foe.chest(), color, 650)
+          setTimeout(() => land(1.6), fly)
+          setTimeout(() => { if (hits) fx.impact(foe.chest(), color, 0.8) }, fly + 300)
+          break
+        case 'meteor':
+          // mưa cầu chưởng: ba quả liên tiếp
+          for (let i = 0; i < 3; i++) setTimeout(() => {
+            const start = from().add(new THREE.Vector3(0, 0.25 * (i - 1), 0))
+            fx.orb(start, () => foe.chest().add(new THREE.Vector3(0, 0.2 * (1 - i), 0)), color, Math.max(200, fly - 160), 0.7, () => (i === 2 ? land(1.7) : fx.impact(foe.chest(), color, 0.7)))
+          }, i * 110)
+          break
+        default:
+          // chém chéo hai nhát + sóng lan dưới sàn (đúng lúc lao tới)
+          setTimeout(() => {
+            fx.imgSlash(foe.chest(), dir, 1.9, 0.5)
+            setTimeout(() => fx.imgSlash(foe.chest(), dir === 1 ? -1 : 1, 1.7, -0.4), 110)
+            fx.ring(groundAt(), color, 2.6, 0.55, true)
+            land(1.6)
+          }, fly)
+      }
+    }, lead)
   }
 
   setShield(side: Side, on: boolean) { this.shieldMesh[side].visible = on }
@@ -488,6 +510,7 @@ export class ArenaScene {
     // màn hẹp thì lùi máy quay để thấy đủ hai nhân vật
     this.camera.position.z = w / h < 1.4 ? 7.0 : 6.2
     this.camera.updateProjectionMatrix()
+    this.fitBackground()
   }
 
   private loop = () => {

@@ -1,7 +1,7 @@
 import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { BotLevel, Fighter, HeroId, Level, Question } from './game/types'
 import { makeMatch, shuffle } from './game/questions'
-import { BOTS, KIND_LABEL, QUESTIONS_PER_MATCH, REVEAL_MS, SECONDS_PER_QUESTION, heroById } from './game/rules'
+import { KIND_LABEL, QUESTIONS_PER_MATCH, REVEAL_MS, SECONDS_PER_QUESTION, heroById } from './game/rules'
 import { canSpeak, speak } from './speech'
 import { botAnswer, finalScore, newFighter, outcome, resolveRound, castSpecial } from './game/engine'
 import type { HitEvent, Outcome } from './game/engine'
@@ -354,7 +354,7 @@ export default function Battle({ level, hero, botLevel, pvp, onDone, onQuit }: {
     <div className="screen battle">
       <div className="grid2 tight">
         <HpBar label="Bạn" hp={me.hp} color="#5FD4B0" />
-        <HpBar label={pvp ? pvp.oppName : `Quái vật (${BOTS[botLevel].name})`} hp={bot.hp} color="#FF8A65" right />
+        <HpBar label={pvp ? pvp.oppName : 'Quái vật'} hp={bot.hp} color="#FF8A65" right />
       </div>
       <Suspense fallback={arena2D}>
         <Arena3D ref={arena} me={me.hero} bot={botSkin} fallback={arena2D}>

@@ -74,6 +74,20 @@ function beastTexture(kind: 'dragon' | 'phoenix') {
   return t
 }
 
+const imgLoader = new THREE.TextureLoader()
+const imgCache = new Map<string, THREE.Texture>()
+/** Ảnh hiệu ứng của Minh trong public/fx (vệt chém, nổ ngôi sao, cầu chưởng) */
+function fxImage(name: string) {
+  let t = imgCache.get(name)
+  if (!t) {
+    t = imgLoader.load(`fx/${name}.webp`)
+    t.colorSpace = THREE.SRGBColorSpace
+    imgCache.set(name, t)
+  }
+  return t
+}
+const IMG_ASPECT: Record<string, number> = { slash: 720 / 245, star: 420 / 417, comet: 640 / 217 }
+
 const rand = (a: number, b: number) => a + Math.random() * (b - a)
 
 export class Vfx {
@@ -114,6 +128,59 @@ export class Vfx {
     this.scene.remove(s)
     const m = (s as THREE.Sprite).material as THREE.Material | undefined
     m?.dispose()
+  }
+
+  /** Một ảnh hiệu ứng (vẽ sẵn) dạng sprite */
+  pic(name: string, w: number, additive = false) {
+    const m = new THREE.SpriteMaterial({ map: fxImage(name), transparent: true, depthWrite: false, depthTest: false, toneMapped: false, blending: additive ? THREE.AdditiveBlending : THREE.NormalBlending })
+    const s = new THREE.Sprite(m)
+    s.scale.set(w, w / IMG_ASPECT[name], 1)
+    s.renderOrder = 12
+    this.scene.add(s)
+    return s
+  }
+
+  /** Vệt chém (ảnh của Minh) quét qua đối thủ */
+  imgSlash(at: THREE.Vector3, dir: 1 | -1, size = 1.5, tilt = 0.35) {
+    size *= 1.45
+    const s = this.pic('slash', size)
+    this.pop(at, '#fff2b0', 0.3, 1.4, 0.25)
+    const h = size / IMG_ASPECT.slash
+    s.position.copy(at)
+    s.material.rotation = tilt * dir
+    let t = 0
+    const life = 0.42
+    this.add((dt) => {
+      t += dt
+      const k = Math.min(1, t / life)
+      const grow = 0.55 + 0.6 * (1 - (1 - Math.min(1, k * 2.2)) ** 2)
+      s.scale.set(size * grow * dir, h * (0.8 + 0.3 * grow), 1)
+      s.position.x = at.x + dir * (k - 0.4) * 0.5
+      s.material.opacity = k < 0.12 ? k / 0.12 : k < 0.5 ? 1 : 1 - (k - 0.5) / 0.5
+      if (k >= 1) { this.kill(s); return false }
+      return true
+    })
+  }
+
+  /** Nổ ngôi sao (ảnh của Minh) xoay và phồng lên */
+  starBurst(at: THREE.Vector3, size: number) {
+    const s = this.pic('star', size)
+    s.position.copy(at)
+    s.position.z += 0.2
+    s.renderOrder = 13
+    let t = 0
+    const life = 0.42
+    const spin = rand(-1.5, 1.5)
+    this.add((dt) => {
+      t += dt
+      const k = Math.min(1, t / life)
+      const g = 0.3 + 0.9 * (1 - (1 - Math.min(1, k * 2.5)) ** 3)
+      s.scale.set(size * g, size * g, 1)
+      s.material.rotation = spin * k
+      s.material.opacity = k < 0.55 ? 1 : 1 - (k - 0.55) / 0.45
+      if (k >= 1) { this.kill(s); return false }
+      return true
+    })
   }
 
   /** Hạt sáng bắn tung ra từ một điểm */
@@ -207,37 +274,43 @@ export class Vfx {
     })
   }
 
-  /** Cầu phép bay có đuôi sáng; gọi onHit khi tới nơi */
+  /** Cầu chưởng (ảnh sao chổi của Minh) bay có đuôi; gọi onHit khi tới nơi */
   orb(from: THREE.Vector3, to: () => THREE.Vector3, color: THREE.ColorRepresentation, ms: number, size: number, onHit: () => void) {
-    const core = this.dot(color, size)
-    const white = this.dot(0xffffff, size * 0.5)
+    const W = size * 3.4
+    const comet = this.pic('comet', W)
+    const glow = this.dot(color, size * 0.9)
     let t = 0, trail = 0
     const life = ms / 1000
-    const pos = new THREE.Vector3()
+    const pos = new THREE.Vector3(), prev = from.clone()
     this.add((dt) => {
       t += dt
       const k = Math.min(1, t / life)
-      pos.lerpVectors(from, to(), k * k * (1.4 - 0.4 * k))
+      const b = to()
+      pos.lerpVectors(from, b, k * k * (1.4 - 0.4 * k))
       pos.y += Math.sin(k * Math.PI) * 0.25
-      core.position.copy(pos); white.position.copy(pos)
-      const f = 1 + Math.sin(t * 50) * 0.12
-      core.scale.setScalar(size * f); white.scale.setScalar(size * 0.5 * f)
+      const left = b.x < from.x
+      const v = pos.clone().sub(prev); prev.copy(pos)
+      // đầu sao chổi ở mép phải ảnh: đặt tâm ảnh lùi về sau để đầu trùng vị trí quả cầu
+      const ang = Math.atan2(v.y, Math.abs(v.x) + 1e-4)
+      comet.material.rotation = left ? -ang : ang
+      comet.scale.set(W * (left ? -1 : 1) * Math.min(1, t / 0.06 + 0.3), W / IMG_ASPECT.comet, 1)
+      comet.position.copy(pos).add(new THREE.Vector3((left ? 1 : -1) * W * 0.36, 0, 0))
+      glow.position.copy(pos)
+      glow.scale.setScalar(size * (0.9 + Math.sin(t * 50) * 0.1))
       trail += dt
-      while (trail > 0.008) {
-        trail -= 0.008
-        const s = this.dot(color, size * rand(0.5, 0.85))
-        s.position.copy(pos).add(new THREE.Vector3(rand(-0.05, 0.05), rand(-0.05, 0.05), 0))
+      while (trail > 0.02) {
+        trail -= 0.02
+        const s = this.dot(color, size * rand(0.25, 0.45))
+        s.position.copy(pos).add(new THREE.Vector3((left ? 1 : -1) * rand(0.2, 0.7), rand(-0.1, 0.1), 0))
         let u = 0
-        const b = s.scale.x
         this.add((d) => {
           u += d / 0.3
           s.material.opacity = Math.max(0, 0.8 * (1 - u))
-          s.scale.setScalar(b * (1 - u * 0.7))
           if (u >= 1) { this.kill(s); return false }
           return true
         })
       }
-      if (k >= 1) { this.kill(core); this.kill(white); onHit(); return false }
+      if (k >= 1) { this.kill(comet); this.kill(glow); onHit(); return false }
       return true
     })
   }
@@ -375,7 +448,8 @@ export class Vfx {
 
   /** Nổ khi trúng đòn: chớp, quầng, vòng sóng, tia lửa, rung */
   impact(at: THREE.Vector3, color: THREE.ColorRepresentation, power = 1) {
-    this.pop(at, 0xffffff, 0.2, 1.1 * power, 0.22)
+    this.starBurst(at, 0.9 + 0.35 * power)
+    this.pop(at, 0xffffff, 0.2, 0.8 * power, 0.2)
     this.pop(at, color, 0.4, 2.0 * power, 0.4)
     this.ring(at, color, 1.4 * power, 0.4)
     this.sparks(at, color, Math.round(14 * power), 3.5 * power)
@@ -387,11 +461,12 @@ export class Vfx {
   /** Dựng sẵn các hiệu ứng một lần để chiêu đầu tiên không bị khựng (biên dịch shader) */
   warm(renderer: THREE.WebGLRenderer) {
     const d = this.dot(0xffffff, 0.1)
+    const pics = ['slash', 'star', 'comet'].map((n) => this.pic(n, 0.1))
     const m = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, toneMapped: false })
     const r = new THREE.Mesh(new THREE.RingGeometry(0.86, 1, 8), m)
     this.scene.add(r)
     renderer.compile(this.scene, this.camera)
-    this.kill(d); this.scene.remove(r); r.geometry.dispose(); m.dispose()
+    this.kill(d); pics.forEach((p) => this.kill(p)); this.scene.remove(r); r.geometry.dispose(); m.dispose()
   }
 
   shake(amount: number) { this.shakeAmt = Math.max(this.shakeAmt, amount) }
