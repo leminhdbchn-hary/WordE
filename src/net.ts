@@ -1,10 +1,7 @@
-// Kết nối 2 người chơi trực tiếp qua WebRTC (PeerJS). Không cần tài khoản hay máy chủ riêng:
-// máy chủ miễn phí của PeerJS chỉ dùng để 2 máy tìm thấy nhau qua mã phòng.
-import type Peer from 'peerjs'
-import type { DataConnection } from 'peerjs'
-
-// Chỉ tải thư viện kết nối khi người chơi chọn đấu với bạn
-const loadPeer = () => import('peerjs').then((m) => m.default)
+// Kết nối 2 người chơi qua máy chủ trung gian MQTT công cộng (WebSocket bảo mật).
+// Đi qua máy chủ nên chạy được trên mọi mạng (4G, wifi công ty/trường học), không cần tài khoản.
+// Mỗi phòng là một "kênh" riêng theo mã phòng; tin nhắn chỉ là câu trả lời và kết quả, không có dữ liệu cá nhân.
+import type { MqttClient } from 'mqtt'
 import type { Fighter, HeroId, Level, Question } from './game/types'
 import type { HitEvent } from './game/engine'
 
@@ -24,104 +21,170 @@ export type Msg =
   | { t: 'rematch' }
   | { t: 'bye' }
 
-const PREFIX = 'wordduel-v1-'
-const ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'
+type Wire = Msg | { t: 'ping' }
 
-export function newRoomCode() {
-  return Array.from({ length: 5 }, () => ALPHABET[Math.floor(Math.random() * ALPHABET.length)]).join('')
+// Các máy chủ MQTT miễn phí; chữ cái đầu của mã phòng cho biết phòng nằm ở máy chủ nào
+const BROKERS = [
+  'wss://broker.emqx.io:8084/mqtt',
+  'wss://broker.hivemq.com:8884/mqtt',
+]
+const PREFIX = 'wordduel/v2/'
+// Mỗi máy chủ có một nhóm chữ cái riêng cho ký tự đầu của mã
+const FIRST = ['ABCDEFGHJKMNP', 'QRSTUVWXYZ'] as const
+const ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'
+const PING_MS = 3000
+const LOST_MS = 15000
+
+const loadMqtt = () => import('mqtt').then((m) => m.default ?? m)
+
+function brokerUrls(): string[] {
+  // ?mqtt=ws://127.0.0.1:8888 để thử nghiệm với máy chủ riêng
+  const p = new URLSearchParams(location.search).get('mqtt')
+  return p ? [p, p] : BROKERS
 }
+function newCode(broker: number) {
+  const first = FIRST[broker][Math.floor(Math.random() * FIRST[broker].length)]
+  return first + Array.from({ length: 4 }, () => ALPHABET[Math.floor(Math.random() * ALPHABET.length)]).join('')
+}
+function brokerOf(code: string) { return FIRST[1].includes(code[0]) ? 1 : 0 }
 export function cleanCode(s: string) {
   return s.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 5)
 }
 
-/** Cho phép thử nghiệm với máy chủ PeerJS riêng: ?peer=localhost:9000 */
-function peerOptions() {
-  const p = new URLSearchParams(location.search).get('peer')
-  if (!p) return { debug: 0 }
-  const [host, port] = p.split(':')
-  return { host, port: Number(port || 9000), path: '/', secure: false, debug: 0 }
+async function connect(url: string): Promise<MqttClient> {
+  const mqtt = await loadMqtt()
+  return new Promise((resolve, reject) => {
+    const c = mqtt.connect(url, { connectTimeout: 8000, reconnectPeriod: 2000, clean: true, keepalive: 20 })
+    const fail = setTimeout(() => { c.end(true); reject(new Error('timeout')) }, 9000)
+    c.once('connect', () => { clearTimeout(fail); resolve(c) })
+  })
 }
 
 export class NetSession {
   role: Role
   code: string
-  peer: Peer | null = null
-  conn: DataConnection | null = null
+  closed = false
+  private client: MqttClient | null = null
   private handlers = new Set<(m: Msg) => void>()
+  private closeHandlers = new Set<() => void>()
   // tin nhắn tới lúc chưa có màn hình nào lắng nghe (đang chuyển màn) thì giữ lại
   private queue: Msg[] = []
-  private closeHandlers = new Set<() => void>()
-  closed = false
+  private lastSeen = 0
+  private timers: number[] = []
+  private lag = Number(new URLSearchParams(location.search).get('lag') || 0)
 
   private constructor(role: Role, code: string) {
     this.role = role
     this.code = code
   }
 
-  /** Tạo phòng: chờ bạn vào. onGuest gọi khi có người kết nối. */
-  static host(onReady: (s: NetSession) => void, onGuest: (s: NetSession) => void, onError: (e: string) => void, tries = 3) {
-    const code = newRoomCode()
-    const s = new NetSession('host', code)
-    loadPeer().then((P) => {
-    if (s.closed) return
-    const peer = new P(PREFIX + code, peerOptions())
-    s.peer = peer
-    peer.on('open', () => onReady(s))
-    peer.on('connection', (c) => {
-      if (s.conn) { c.on('open', () => c.close()); return } // phòng đã đủ 2 người
-      s.attach(c)
-      c.on('open', () => onGuest(s))
-    })
-    peer.on('error', (e: { type?: string }) => {
-      if (e.type === 'unavailable-id' && tries > 0) { peer.destroy(); NetSession.host(onReady, onGuest, onError, tries - 1); return }
-      onError(describe(e.type))
-    })
-    }, () => onError(describe('network')))
+  private topic(dir: 'h' | 'g') { return `${PREFIX}${this.code}/${dir}` }
+  private get inTopic() { return this.topic(this.role === 'host' ? 'g' : 'h') }
+  private get outTopic() { return this.topic(this.role === 'host' ? 'h' : 'g') }
+  private get roomTopic() { return `${PREFIX}${this.code}/room` }
+
+  /** Tạo phòng: chờ bạn vào. onGuest gọi khi có người vào (đã nhận lời chào). */
+  static host(onReady: (s: NetSession) => void, onGuest: (s: NetSession) => void, onError: (e: string) => void) {
+    const s = new NetSession('host', '')
+    ;(async () => {
+      const urls = brokerUrls()
+      for (let b = 0; b < urls.length && !s.closed; b++) {
+        try {
+          const c = await connect(urls[b])
+          if (s.closed) { c.end(true); return }
+          s.code = newCode(b)
+          s.client = c
+          let guestIn = false
+          s.listen((m) => {
+            // lời chào đầu tiên: có người vào phòng
+            if (m.t === 'hello' && !guestIn) {
+              guestIn = true
+              c.publish(s.roomTopic, 'busy', { qos: 1, retain: true }) // phòng đã đủ 2 người
+              s.startHeartbeat(); onGuest(s)
+            }
+          })
+          await c.subscribeAsync(s.inTopic, { qos: 1 })
+          // đánh dấu phòng đang mở (giữ lại trên máy chủ để khách kiểm tra mã)
+          await c.publishAsync(s.roomTopic, 'open', { qos: 1, retain: true })
+          onReady(s)
+          return
+        } catch { /* thử máy chủ kế tiếp */ }
+      }
+      if (!s.closed) onError(describe('network'))
+    })()
     return s
   }
 
   /** Vào phòng bằng mã. */
   static join(code: string, onOpen: (s: NetSession) => void, onError: (e: string) => void) {
     const s = new NetSession('guest', code)
-    let done = false
-    const timer = setTimeout(() => { if (!done) { onError('Không kết nối được tới phòng. Kiểm tra lại mã hoặc thử mạng khác.'); s.close() } }, 15000)
-    loadPeer().then((P) => {
-    if (s.closed) return
-    const peer = new P(peerOptions())
-    s.peer = peer
-    peer.on('open', () => {
-      const c = peer.connect(PREFIX + code, { reliable: true })
-      s.attach(c)
-      c.on('open', () => { done = true; clearTimeout(timer); onOpen(s) })
-    })
-    peer.on('error', (e: { type?: string }) => { done = true; clearTimeout(timer); onError(describe(e.type)) })
-    }, () => { done = true; clearTimeout(timer); onError(describe('network')) })
+    ;(async () => {
+      let c: MqttClient
+      try { c = await connect(brokerUrls()[brokerOf(code)]) } catch { onError(describe('network')); return }
+      if (s.closed) { c.end(true); return }
+      s.client = c
+      // kiểm tra phòng có đang mở không
+      const state = await new Promise<string>((resolve) => {
+        const t = setTimeout(() => resolve(''), 6000)
+        const onMsg = (topic: string, payload: Uint8Array) => {
+          if (topic !== s.roomTopic) return
+          clearTimeout(t); c.off('message', onMsg)
+          resolve(new TextDecoder().decode(payload))
+        }
+        c.on('message', onMsg)
+        c.subscribe(s.roomTopic, { qos: 1 })
+      })
+      c.unsubscribe(s.roomTopic)
+      const open = state === 'open'
+      if (!open) { onError(describe(state === 'busy' ? 'busy' : 'peer-unavailable')); s.close(true); return }
+      s.listen(() => {})
+      await c.subscribeAsync(s.inTopic, { qos: 1 })
+      s.startHeartbeat()
+      onOpen(s)
+    })()
     return s
   }
 
-  private attach(c: DataConnection) {
-    this.conn = c
-    const deliver = (d: unknown) => {
-      if (this.handlers.size === 0) this.queue.push(d as Msg)
-      else this.handlers.forEach((h) => h(d as Msg))
-    }
-    // ?lag=ms: giả lập mạng chậm khi thử nghiệm
-    const lag = Number(new URLSearchParams(location.search).get('lag') || 0)
-    c.on('data', (d) => { if (lag) setTimeout(() => deliver(d), lag); else deliver(d) })
-    c.on('close', () => this.lost())
-    c.on('error', () => this.lost())
-    this.peer?.on('disconnected', () => { if (!this.closed) this.peer?.reconnect() })
+  private listen(first: (m: Msg) => void) {
+    this.client!.on('message', (topic, payload) => {
+      if (topic !== this.inTopic) return
+      let m: Wire
+      try { m = JSON.parse(new TextDecoder().decode(payload)) } catch { return }
+      this.lastSeen = Date.now()
+      if (m.t === 'ping') return
+      const msg = m
+      const deliver = () => {
+        first(msg)
+        if (this.handlers.size === 0) this.queue.push(msg)
+        else this.handlers.forEach((h) => h(msg))
+      }
+      // ?lag=ms: giả lập mạng chậm khi thử nghiệm
+      if (this.lag) setTimeout(deliver, this.lag); else deliver()
+    })
+  }
+
+  private startHeartbeat() {
+    this.lastSeen = Date.now()
+    this.timers.push(window.setInterval(() => this.raw({ t: 'ping' }), PING_MS))
+    this.timers.push(window.setInterval(() => {
+      if (Date.now() - this.lastSeen > LOST_MS) this.lost()
+    }, 2000))
   }
 
   private lost() {
     if (this.closed) return
-    this.closed = true
+    this.close(true)
     this.closeHandlers.forEach((h) => h())
+  }
+
+  private raw(m: Wire) {
+    if (this.closed || !this.client) return
+    this.client.publish(this.outTopic, JSON.stringify(m), { qos: 1 })
   }
 
   /** Trả tin nhắn lại hàng chờ cho màn hình kế tiếp xử lý */
   requeue(m: Msg) { this.queue.push(m) }
-  send(m: Msg) { if (this.conn?.open) this.conn.send(m) }
+  send(m: Msg) { this.raw(m) }
   on(h: (m: Msg) => void) {
     this.handlers.add(h)
     const q = this.queue.splice(0)
@@ -132,19 +195,23 @@ export class NetSession {
 
   /** silent = trận đã kết thúc bình thường, không báo "thoát" cho đối thủ */
   close(silent = false) {
-    if (!this.closed && !silent) { try { this.send({ t: 'bye' }) } catch { /* bỏ qua */ } }
+    if (this.closed) return
+    if (!silent) this.raw({ t: 'bye' })
     this.closed = true
-    setTimeout(() => { this.conn?.close(); this.peer?.destroy() }, silent ? 4000 : 200)
+    this.timers.forEach((t) => clearInterval(t))
+    const c = this.client
+    if (!c) return
+    // đóng phòng: xóa dấu "đang mở"
+    if (this.role === 'host') c.publish(this.roomTopic, '', { qos: 1, retain: true })
+    setTimeout(() => c.end(), 600)
   }
 }
 
 function describe(type?: string) {
   switch (type) {
-    case 'peer-unavailable': return 'Không tìm thấy phòng này. Kiểm tra lại mã, hoặc phòng đã đóng.'
-    case 'network': case 'server-error': case 'socket-error': case 'socket-closed':
-      return 'Mất kết nối tới máy chủ ghép phòng. Kiểm tra mạng rồi thử lại.'
-    case 'browser-incompatible': return 'Trình duyệt này chưa hỗ trợ đấu trực tuyến. Hãy dùng Chrome, Safari hoặc Edge bản mới.'
-    default: return 'Có lỗi kết nối. Thử lại nhé.'
+    case 'busy': return 'Phòng này đã đủ 2 người đang chơi.'
+    case 'peer-unavailable': return 'Không tìm thấy phòng này. Kiểm tra lại mã, hoặc nhờ bạn tạo phòng mới.'
+    default: return 'Không kết nối được máy chủ ghép phòng. Kiểm tra mạng rồi thử lại.'
   }
 }
 

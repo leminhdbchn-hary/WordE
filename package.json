@@ -11,7 +11,7 @@
     "models": "node scripts/encode-models.mjs"
   },
   "dependencies": {
-    "peerjs": "^1.5.5",
+    "mqtt": "^5.17.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "three": "^0.181.0"
