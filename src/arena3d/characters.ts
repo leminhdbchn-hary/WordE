@@ -83,13 +83,13 @@ export const MONSTERS: Skin[] = ['monster-green', 'monster-purple']
 /** Mô hình 3D pháp sư (Meshy + Mixamo) */
 export const MAGE_3D: CharacterModel = { url: 'models/mage.glb.txt', clips: MIXAMO_CLIPS, scale: 1.35, height: FIGHTER_HEIGHT * 1.12, brightness: 1.1,
   lunge: 0.3, speed: { attack: 1.3, special: 1.35, hit: 1.25, victory: 1 },
-  impactMs: { attack: 600, special: 1250 }, projectile: '#7ff0ff', beast: 'phoenix' }
+  impactMs: { attack: 1000, special: 1800 }, projectile: '#7ff0ff', beast: 'phoenix' }
 
 const H = FIGHTER_HEIGHT * 1.08 // ảnh có khoảng trống cho hiệu ứng nên cao hơn một chút
 
 /** Ông pháp sư râu trắng 2D (bộ tư thế của Minh) — đang cất, muốn dùng thì gán vào `mage` ở dưới */
 export const WIZARD_2D: CharacterModel = { ...NONE, sprite: { url: 'sprites/wizard', poses: true, height: H, hand: [0.16, 0.18], palm: [0.85, 0.42] },
-  lunge: 0.3, impactMs: { attack: 680, special: 1250 }, projectile: '#c78bff', beast: 'phoenix' }
+  lunge: 0.3, impactMs: { attack: 1000, special: 1800 }, projectile: '#c78bff', beast: 'phoenix' }
 
 export const CHARACTERS: Record<Skin, CharacterModel> = {
   // Hiệp sĩ Lá Chắn: ảnh 2D của Minh, lao lên chém
@@ -98,12 +98,12 @@ export const CHARACTERS: Record<Skin, CharacterModel> = {
   axe: { ...NONE, sprite: { url: 'sprites/assassin', poses: true, height: H, hand: [0.15, 0.25] }, lunge: 0.95, impactMs: { attack: 360, special: 560 }, fx: '#c99bff' },
   // Phù thủy Tím (Phù thủy rừng): bộ tư thế của Minh, ra chưởng lá xanh
   ninja: { ...NONE, sprite: { url: 'sprites/witch', poses: true, height: H, hand: [0.1, 0.2], palm: [0.88, 0.38] },
-    lunge: 0.3, impactMs: { attack: 640, special: 1250 }, projectile: '#9dff6b', beast: 'dragon' },
+    lunge: 0.3, impactMs: { attack: 1000, special: 1800 }, projectile: '#9dff6b', beast: 'dragon' },
   // Pháp sư Tinh Tú: mô hình 3D của Minh (Meshy + Mixamo)
   mage: MAGE_3D,
   // Quái vật cho chế độ đấu với máy
   'monster-green': { ...NONE, sprite: { url: 'sprites/monster-green', poses: true, height: H * 1.05, hand: [0.24, 0.6], palm: [0.86, 0.55] },
-    lunge: 0.35, impactMs: { attack: 640, special: 1250 }, projectile: '#a6ff4d', beast: 'dragon' },
+    lunge: 0.35, impactMs: { attack: 1000, special: 1800 }, projectile: '#a6ff4d', beast: 'dragon' },
   'monster-purple': { ...NONE, sprite: { url: 'sprites/monster-purple', poses: true, height: H * 0.98, hand: [0.12, 0.65], palm: [0.85, 0.6] },
-    lunge: 0.35, impactMs: { attack: 640, special: 1250 }, projectile: '#d78bff', beast: 'phoenix' },
+    lunge: 0.35, impactMs: { attack: 1000, special: 1800 }, projectile: '#d78bff', beast: 'phoenix' },
 }

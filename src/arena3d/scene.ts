@@ -41,6 +41,9 @@ const seg = (t: number, a: number, b: number) => Math.min(1, Math.max(0, (t - a)
  */
 /** Thời lượng đòn đánh: tụ lực tới lúc trúng, giữ thế (chiêu đặc biệt giữ lâu hơn), rồi về chỗ */
 const HOLD: Partial<Record<Move, number>> = { attack: 0.12, special: 0.45 }
+/** Thời gian bay (giây) của cầu chưởng và chiêu đặc biệt — chậm để nhìn rõ */
+const FLY_ATTACK = 0.65
+const FLY_SPECIAL = 1.3
 function moveDur(move: Move, impact: number) {
   return move === 'attack' || move === 'special' ? impact + HOLD[move]! + 0.33 : SPRITE_DUR[move]
 }
@@ -273,10 +276,16 @@ class Fighter3D {
     this.current = next
   }
 
+  /** Lúc tung chiêu ra khỏi tay (giây): nhân vật phép tung sớm để chưởng bay chậm tới đối thủ */
+  releaseAt(move: Move, impact: number) {
+    if (!this.cfg?.projectile) return Math.max(0.12, impact - 0.12)
+    return Math.max(0.2, impact - (move === 'special' ? FLY_SPECIAL : FLY_ATTACK))
+  }
+
   private poseFor(move: Move, t: number, impact: number, dur: number): Pose {
     switch (move) {
       case 'attack': case 'special': {
-        const release = Math.max(0.12, impact - (this.cfg?.projectile ? 0.3 : 0.12))
+        const release = this.releaseAt(move, impact)
         return t < release ? 'charge' : t < dur - 0.18 ? 'attack' : 'idle'
       }
       case 'hit': return t < 0.45 ? 'hit' : 'idle'
@@ -293,7 +302,8 @@ class Fighter3D {
     const dur = moveDur(this.sMove, imp)
     if (dur && this.sT >= dur && this.sMove !== 'death') { this.sMove = this.locked ? this.sMove : 'idle'; if (this.sMove === 'idle') this.sT = 0 }
     const impact = (this.cfg?.impactMs?.[this.sMove === 'special' ? 'special' : 'attack'] ?? 330) / 1000
-    const pose = spritePose(this.sMove, this.sMove === 'death' ? Math.min(this.sT, dur) : this.sT, this.cfg?.lunge ?? 1, impact)
+    // dáng lao/đẩy tay theo lúc tung chiêu
+    const pose = spritePose(this.sMove, this.sMove === 'death' ? Math.min(this.sT, dur) : this.sT, this.cfg?.lunge ?? 1, this.releaseAt(this.sMove, impact))
     const dir = this.side === 'me' ? 1 : -1
     if (sp.poses) {
       // đổi ảnh tư thế theo động tác; ảnh đã có dáng nên nghiêng người nhẹ hơn
@@ -446,7 +456,7 @@ export class ArenaScene {
     if (!big) {
       if (caster) {
         // tụ lực ở đầu gậy và bàn tay, rồi phóng cầu chưởng từ bàn tay
-        const fly = 280
+        const fly = FLY_ATTACK * 1000
         fx.charge(() => me.palm(), color, impact - fly)
         fx.charge(() => me.hand(), color, impact - fly)
         setTimeout(() => {
@@ -463,8 +473,9 @@ export class ArenaScene {
     if (me.skillTurn < 0) me.skillTurn = Math.max(0, list.indexOf(me.cfg?.beast ?? 'cross'))
     const skill = list[me.skillTurn++ % list.length]
     const from = () => (caster ? me.palm() : me.hand())
-    const lead = caster ? Math.max(200, impact - 650) : 120
-    const fly = impact - lead
+    const beastSkill = skill === 'dragon' || skill === 'phoenix'
+    const lead = caster ? Math.max(200, impact - FLY_SPECIAL * 1000) : beastSkill ? 250 : 120
+    const fly = caster ? impact - lead : beastSkill ? FLY_SPECIAL * 1000 : impact - lead
     fx.charge(from, color, lead, true)
     if (caster) fx.charge(() => me.hand(), color, lead)
     setTimeout(() => {
@@ -475,7 +486,7 @@ export class ArenaScene {
           fx.beast(skill, from(), () => foe.chest(), caster ? color : '#ffd36b', fly, () => { land(1.9); fx.ring(groundAt(), color, 2.8, 0.6, true) })
           break
         case 'beam':
-          fx.beam(from, () => foe.chest(), color, 650)
+          fx.beam(from, () => foe.chest(), color, fly + 350)
           setTimeout(() => land(1.6), fly)
           setTimeout(() => { if (hits) fx.impact(foe.chest(), color, 0.8) }, fly + 300)
           break

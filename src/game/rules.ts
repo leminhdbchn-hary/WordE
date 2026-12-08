@@ -3,7 +3,7 @@ import type { BotLevel, HeroId, Level } from './types'
 export const MAX_HP = 100
 export const QUESTIONS_PER_MATCH = 15
 export const SECONDS_PER_QUESTION = 10
-export const REVEAL_MS = 1500
+export const REVEAL_MS = 2300
 export const COMBO_BOOST_AT = 3
 export const COMBO_MULTIPLIER = 1.5
 export const SPECIAL_AT = 5

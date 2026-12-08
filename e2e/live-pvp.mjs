@@ -42,7 +42,11 @@ try {
   for (let r = 0; r < ROUNDS; r++) {
     await host.locator('button.answer:not([disabled])').first().waitFor({ timeout: 30000 })
     await guest.locator('button.answer:not([disabled])').first().waitFor({ timeout: 30000 })
-    const same = (await host.locator('.question').innerText()) === (await guest.locator('.question').innerText())
+    const read = async () => [await host.locator('.question').innerText(), await guest.locator('.question').innerText()]
+    let [qh, qg] = await read()
+    if (qh !== qg) { await host.waitForTimeout(400); [qh, qg] = await read() } // đọc lại nếu đang lúc chuyển câu
+    const same = qh === qg
+    if (!same) log('host question:', JSON.stringify(qh), '| guest question:', JSON.stringify(qg))
     await host.locator('button.answer:not([disabled])').nth(r % 4).click()
     await guest.locator('button.answer:not([disabled])').nth((r + 1) % 4).click()
     await host.waitForTimeout(800)

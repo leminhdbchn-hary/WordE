@@ -328,7 +328,7 @@ export class Vfx {
       t += dt
       const a = from(), b = to()
       const k = Math.min(1, t / life)
-      const reach = Math.min(1, t / 0.1)
+      const reach = Math.min(1, t / 0.45)
       const w = k < 0.75 ? 1 : (1 - k) / 0.25
       for (let i = 0; i < N; i++) {
         const f = (i / (N - 1)) * reach
