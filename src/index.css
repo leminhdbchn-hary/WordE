@@ -112,3 +112,42 @@ h1 { margin: 0; font-size: 36px; font-weight: 800; }
 .opp-done { color: var(--red); font-weight: 700; }
 .version { text-align: center; font-size: 11px; opacity: .6; }
 .center { text-align: center; }
+
+/* ---------- Màn hình lớn: iPad, laptop ---------- */
+.backdrop { display: none; }
+.battle-stage, .battle-panel { display: flex; flex-direction: column; gap: 16px; }
+.battle-panel { flex: 1; }
+@media (min-width: 700px) {
+  .backdrop { display: block; position: fixed; inset: -40px; z-index: 0; background: center / cover no-repeat; filter: blur(14px) brightness(.32) saturate(1.1); }
+  .app { position: relative; max-width: 680px; align-items: center; }
+  .app > .screen { position: relative; z-index: 1; width: 100%; max-width: 680px; min-height: min(100dvh, 980px); margin: auto 0;
+    background: rgba(18, 23, 43, .82); border: 1px solid rgba(201, 162, 74, .25); border-radius: 26px; box-shadow: 0 20px 60px rgba(0,0,0,.45); padding: 32px 36px 28px; }
+  h1 { font-size: 42px; }
+  .grid2.heroes { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .hero b { font-size: 15px; }
+  .arena3d { height: clamp(300px, 40dvh, 460px); }
+  .battle .grid2.tight { grid-template-columns: repeat(2, minmax(0, 290px)); justify-content: space-between; }
+  .hp-row { font-size: 14px; }
+  .hp-track, .hp-fill { height: 14px; }
+  .question b { font-size: 34px; }
+  .question .sentence { font-size: 24px; }
+  .answer { min-height: 72px; font-size: 19px; }
+  .timer { font-size: 38px; }
+  .countdown { font-size: 68px; }
+}
+/* màn ngang rộng (iPad ngang, laptop): sân đấu bên trái, câu hỏi bên phải */
+@media (min-width: 900px) and (min-aspect-ratio: 5/4) {
+  .app.app-battle { max-width: 1320px; }
+  .app.app-battle > .screen.battle { max-width: 1320px; min-height: min(100dvh - 40px, 900px); display: grid; grid-template-columns: minmax(0, 1.55fr) minmax(320px, 1fr); gap: 28px; align-items: stretch; padding: 28px; }
+  .battle .battle-stage { justify-content: center; }
+  .battle .arena3d { height: auto; aspect-ratio: 16 / 10; max-height: calc(100dvh - 230px); }
+  .battle .battle-stage .grid2.tight { grid-template-columns: repeat(2, minmax(0, 300px)); justify-content: space-between; }
+  .battle .battle-panel { justify-content: center; }
+  .battle .battle-panel .push { margin-top: 12px; }
+  .battle .grid2.answers { grid-template-columns: 1fr; }
+  .battle .answer { min-height: 64px; }
+}
+@media (min-width: 1200px) and (min-aspect-ratio: 5/4) {
+  .battle .grid2.answers { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .battle .answer { min-height: 84px; font-size: 20px; }
+}

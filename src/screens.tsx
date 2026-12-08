@@ -42,7 +42,7 @@ export function HeroScreen({ level, initialHero, initialBot, invite, onBack, onS
   return (
     <div className="screen">
       <div className="topbar"><BackButton onClick={onBack} /><h1 className="h2">Chọn nhân vật</h1><span className="chip">{level}</span></div>
-      <div className="grid2">
+      <div className="grid2 heroes">
         {HEROES.map((x) => (
           <button key={x.id} type="button" className={`hero ${hero === x.id ? 'on' : ''}`} onClick={() => setHero(x.id)}>
             <Avatar hero={x.id} />

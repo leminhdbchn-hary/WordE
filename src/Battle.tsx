@@ -352,6 +352,7 @@ export default function Battle({ level, hero, botLevel, pvp, onDone, onQuit }: {
 
   return (
     <div className="screen battle">
+      <div className="battle-stage">
       <div className="grid2 tight">
         <HpBar label="Bạn" hp={me.hp} color="#5FD4B0" />
         <HpBar label={pvp ? pvp.oppName : 'Quái vật'} hp={bot.hp} color="#FF8A65" right />
@@ -364,6 +365,8 @@ export default function Battle({ level, hero, botLevel, pvp, onDone, onQuit }: {
         </Arena3D>
       </Suspense>
       <div className="timebar"><div style={{ width: `${(leftMs / QUESTION_MS) * 100}%` }} /></div>
+      </div>
+      <div className="battle-panel">
       <div className="row-between">
         <span className="chip">Combo ×{me.combo}</span>
         <span className="muted small">{KIND_LABEL[q.kind]}</span>
@@ -394,6 +397,7 @@ export default function Battle({ level, hero, botLevel, pvp, onDone, onQuit }: {
           {me.specialReady ? `Dùng chiêu: ${heroById(me.hero).special.split(':')[0]}` : `Chiêu đặc biệt (đúng ${5 - (me.combo % 5)} câu nữa)`}
         </button>
         <button type="button" className="link" onClick={() => { net?.close(); onQuit() }}>Thoát</button>
+      </div>
       </div>
     </div>
   )

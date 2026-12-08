@@ -26,7 +26,8 @@ export default function App() {
   const endPvp = (silent = false) => { pvp?.net.close(silent); setPvp(undefined) }
 
   return (
-    <main className="app">
+    <main className={`app ${screen === 'battle' ? 'app-battle' : ''}`}>
+      <div className="backdrop" aria-hidden="true" style={{ backgroundImage: `url(${import.meta.env.BASE_URL}fx/arena-bg.webp)` }} />
       {screen === 'level' && <LevelScreen initial={level} onNext={(l) => { setLevel(l); setScreen('hero') }} />}
       {screen === 'hero' && <HeroScreen level={level} initialHero={hero} initialBot={bot} invite={invite || undefined}
         onBack={() => { clearInvite(); setScreen('level') }}
