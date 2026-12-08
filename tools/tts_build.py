@@ -7,7 +7,7 @@ slug = lambda w: re.sub(r'[^a-z0-9]+', '-', w.lower()).strip('-')
 for i, w in enumerate(words):
     dst = f'{OUT}/{slug(w)}.mp3'
     if os.path.exists(dst): continue
-    s, sr = k.create(w, voice=VOICE, speed=0.85, lang='en-us')
+    s, sr = k.create(w, voice=VOICE, speed=float(os.environ.get('SPEED','0.85')), lang='en-us')
     # cắt khoảng lặng đầu/cuối, chừa 60ms
     a = np.abs(s); thr = a.max() * 0.02
     idx = np.where(a > thr)[0]

@@ -40,7 +40,7 @@ function speakSynth(text: string, rate: number) {
   } catch { /* trình duyệt chặn thì bỏ qua */ }
 }
 
-export function speak(text: string, rate = 0.9) {
+export function speak(text: string, rate = 0.8) {
   const slug = audioSlug(text)
   try { current?.pause() } catch { /* bỏ qua */ }
   current = null
