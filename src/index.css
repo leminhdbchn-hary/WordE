@@ -251,3 +251,43 @@ h1 { margin: 0; font-size: 36px; font-weight: 800; }
   .entry-title h1 { font-size:clamp(54px,6vw,82px); }
   .entry-menu { padding:34px clamp(24px,3vw,44px) 22px; }
 }
+
+.app > .guild { gap:14px; min-width:0; padding:20px clamp(14px,4vw,25px) max(18px,env(safe-area-inset-bottom)); background:radial-gradient(ellipse at 80% 0,#26394b,transparent 48%),#101928; }
+.guild .topbar .h2 { font:700 clamp(23px,6vw,32px) Georgia,serif; color:#fff1d1; }
+.guild .topbar .chip { color:#ffdc91; background:#2c2d30; border:1px solid #826f4b; }
+.guild .icon-btn { background:#1e2c41; border:1px solid #465269; }
+.guild .heroes { gap:10px; }
+.guild .hero { --hue:#385071; position:relative; isolation:isolate; overflow:hidden; align-items:stretch; padding:0 0 10px; gap:3px; border-radius:14px; border:1px solid #495368; text-align:left; background:linear-gradient(135deg,#202e42,#182236); }
+.guild .hero[data-hero=axe] { --hue:#614559; }
+.guild .hero[data-hero=ninja] { --hue:#695072; }
+.guild .hero[data-hero=mage] { --hue:#326273; }
+.guild-portrait { display:block; position:relative; height:clamp(86px,13svh,124px); width:100%; margin-bottom:4px; overflow:hidden; background:radial-gradient(ellipse at 45% 70%,var(--hue) 0%,transparent 85%),linear-gradient(125deg,#152337,var(--hue)); }
+.guild-portrait::before { content:""; position:absolute; left:50%; top:10%; width:106px; aspect-ratio:1; border:1px solid #f4d49455; transform:translateX(-50%) rotate(45deg); outline:1px solid #f4d49428; outline-offset:6px; }
+.guild-portrait img { position:relative; display:block; margin:auto; width:100%; height:122%; object-fit:contain; object-position:top; filter:drop-shadow(0 2px 6px #10162666); }
+.guild .hero b,.guild .hero small { margin:0 10px; }
+.guild .hero b { color:#fff4df; font:700 clamp(14px,3.8vw,18px)/1.24 Georgia,serif; }
+.guild .hero small { font-size:12px; line-height:1.35; color:#c8d2e1; }
+.guild .hero.on { border-color:#ffcd76; box-shadow:inset 0 0 0 1px #ffcd76; }
+.guild-check { position:absolute; top:7px; right:7px; border-radius:50%; width:21px; height:21px; display:grid; place-items:center; background:#ffda8e; color:#272018; font-weight:bold; }
+.guild-setup { display:grid; gap:10px; }
+.guild-skill { display:flex; align-items:center; gap:10px; border-block:1px solid #7a694a; padding:9px 10px; background:linear-gradient(95deg,#353338,#1c273a); }
+.guild-skill img { width:62px; height:47px; object-fit:contain; }
+.guild-skill small { display:block; color:#e4c88f; font-size:10px; text-transform:uppercase; letter-spacing:.07em; }
+.guild-skill strong { display:block; font:700 19px Georgia,serif; color:#fff0cf; }
+.guild-skill p { margin:2px 0 0; font-size:13px; line-height:1.35; color:#d6dce7; }
+.guild .grid3 { padding:3px; border:1px solid #425067; background:#152032; border-radius:12px; gap:3px; }
+.guild .pill { border:0; border-radius:8px; min-height:42px; background:transparent; }
+.guild .pill.on { background:#384659; color:#ffe0a1; box-shadow:inset 0 0 0 1px #b6a47d; }
+.guild .primary { color:#272114; background:linear-gradient(150deg,#ffdf8e,#efb855); border:1px solid #ffe29b; }
+.guild .secondary { background:#1b293c; border:1px solid #536078; }
+.guild .stack { margin-top:3px; gap:7px; }
+.guild .stack button { padding:12px; }
+.guild button:focus-visible { outline:3px solid #9ae2ff; outline-offset:2px; }
+@media(min-width:700px) {
+  .app:has(> .guild) { max-width:1000px; padding:22px; }
+  .app > .guild { max-width:100%; min-height:0; margin:auto; padding:28px; display:grid; grid-template-columns:1.5fr 1fr; gap:20px; }
+  .guild .topbar { grid-column:1/-1; }
+  .guild .heroes { grid-template-columns:repeat(2,minmax(0,1fr)); }
+  .guild-portrait { height:132px; }
+  .guild-setup { align-content:center; }
+}

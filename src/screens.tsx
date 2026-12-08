@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import type { ReactNode } from 'react'
 import type { BotLevel, HeroId, Level } from './game/types'
 import { BOTS, HEROES, LEVELS } from './game/rules'
-import { Avatar, BackButton } from './components'
+import { BackButton } from './components'
 import type { MatchSummary } from './Battle'
 import { canSpeak, speak } from './speech'
 
@@ -46,22 +46,27 @@ export function HeroScreen({ level, initialHero, initialBot, invite, onBack, onS
   const [bot, setBot] = useState(initialBot)
   const h = HEROES.find((x) => x.id === hero)!
   return (
-    <div className="screen">
+    <main className="screen guild">
       <div className="topbar"><BackButton onClick={onBack} /><h1 className="h2">Chọn nhân vật</h1><span className="chip">{level}</span></div>
       <div className="grid2 heroes">
         {HEROES.map((x) => (
-          <button key={x.id} type="button" className={`hero ${hero === x.id ? 'on' : ''}`} onClick={() => setHero(x.id)}>
-            <Avatar hero={x.id} />
+          <button key={x.id} type="button" data-hero={x.id} aria-pressed={hero === x.id} className={`hero ${hero === x.id ? 'on' : ''}`} onClick={() => setHero(x.id)}>
+            <span className="guild-portrait"><img src={import.meta.env.BASE_URL + 'sprites/portrait-' + x.id + '.webp'} alt="" /></span>
+            {hero === x.id && <span className="guild-check" aria-hidden="true">✓</span>}
             <b>{x.name}</b>
             <small>{x.passive}</small>
           </button>
         ))}
       </div>
-      <p className="special-note">Chiêu đặc biệt: {h.special}</p>
+      <div className="guild-setup">
+      <div className="guild-skill" aria-live="polite">
+        <img src={import.meta.env.BASE_URL + 'fx/strike-' + hero + '.webp'} alt="" />
+        <div><small>Chiêu đặc biệt</small><strong>{h.special.split(': ')[0]}</strong><p>{h.special.split(': ')[1]}</p></div>
+      </div>
       <p className="label">Đối thủ máy</p>
       <div className="grid3">
         {(Object.keys(BOTS) as BotLevel[]).map((b) => (
-          <button key={b} type="button" className={`pill ${bot === b ? 'on' : ''}`} onClick={() => setBot(b)}>{BOTS[b].name}</button>
+          <button key={b} type="button" aria-pressed={bot === b} className={`pill ${bot === b ? 'on' : ''}`} onClick={() => setBot(b)}>{BOTS[b].name}</button>
         ))}
       </div>
       {invite
@@ -73,7 +78,8 @@ export function HeroScreen({ level, initialHero, initialBot, invite, onBack, onS
             <button type="button" className="primary" onClick={() => onStart(hero, bot)}>Đấu với máy</button>
             <button type="button" className="secondary" onClick={() => onFriend(hero)}>Đấu với bạn bè</button>
           </div>}
-    </div>
+      </div>
+    </main>
   )
 }
 
