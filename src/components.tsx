@@ -8,7 +8,22 @@ const ICONS: Record<HeroId, string> = {
   mage: 'M12 3v4M12 17v4M3 12h4M17 12h4M6 6l2.5 2.5M15.5 15.5 18 18M6 18l2.5-2.5M15.5 8.5 18 6',
 }
 
+// Nhân vật 2D: khung tròn chỉ lấy phần đầu (vị trí tính theo % ảnh, zoom = phóng to)
+const FACES: Partial<Record<HeroId, { url: string; x: number; y: number; zoom: number }>> = {
+  knight: { url: 'sprites/knight.webp', x: 46, y: 14, zoom: 300 },
+  ninja: { url: 'sprites/witch.webp', x: 52, y: 8, zoom: 290 },
+  mage: { url: 'sprites/wizard.webp', x: 52, y: 17, zoom: 270 },
+}
+
 export function Avatar({ hero, size = 72, className = '' }: { hero: HeroId; size?: number; className?: string }) {
+  const f = FACES[hero]
+  if (f) return (
+    <span className={`avatar ${className}`} role="img" aria-label={heroById(hero).name} style={{
+      width: size, height: size, backgroundColor: heroById(hero).color,
+      backgroundImage: `url(${import.meta.env.BASE_URL}${f.url})`, backgroundRepeat: 'no-repeat',
+      backgroundSize: `${f.zoom}% auto`, backgroundPosition: `${f.x}% ${f.y}%`,
+    }} />
+  )
   return (
     <span className={`avatar ${className}`} style={{ width: size, height: size, background: heroById(hero).color }}>
       <svg width={size / 2} height={size / 2} viewBox="0 0 24 24" fill="none" stroke="#12172B" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">

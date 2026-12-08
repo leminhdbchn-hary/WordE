@@ -22,6 +22,67 @@ function lockRootMotion(clip: THREE.AnimationClip) {
 
 const TURN_TO_VIEWER = 0.5
 
+const texLoader = new THREE.TextureLoader()
+const texCache = new Map<string, Promise<THREE.Texture>>()
+const loadTex = (url: string) => {
+  if (!texCache.has(url)) texCache.set(url, texLoader.loadAsync(url).then((t) => { t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t }))
+  return texCache.get(url)!
+}
+
+/** Thời lượng (giây) các chuyển động của nhân vật 2D */
+const SPRITE_DUR: Record<Move, number> = { idle: 0, attack: 0.8, special: 1.1, hit: 0.55, death: 0.8, victory: 0 }
+const ease = (k: number) => k * k * (3 - 2 * k)
+const seg = (t: number, a: number, b: number) => Math.min(1, Math.max(0, (t - a) / (b - a)))
+
+/**
+ * Tư thế nhân vật 2D tại thời điểm t (giây) của chuyển động.
+ * dx: tiến về phía đối thủ, dy: nhảy lên, lean: nghiêng về phía đối thủ (radian), sx/sy: co giãn.
+ */
+function spritePose(move: Move, t: number, lunge: number, impact: number) {
+  const p = { dx: 0, dy: 0, lean: 0, sx: 1, sy: 1 }
+  const breathe = Math.sin(t * 2.4)
+  switch (move) {
+    case 'idle':
+      p.dy = 0.025 * (breathe + 1); p.sy = 1 + 0.018 * Math.sin(t * 4.8); p.sx = 1 - 0.008 * Math.sin(t * 4.8); p.lean = 0.025 * breathe
+      break
+    case 'attack': case 'special': {
+      const big = move === 'special'
+      const dur = SPRITE_DUR[move]
+      const wind = 0.2
+      const back = ease(seg(t, 0, wind)) * (1 - seg(t, wind, impact))
+      const go = ease(seg(t, wind, impact)) * (1 - ease(seg(t, impact + 0.12, dur)))
+      p.dx = -0.15 * back + lunge * go
+      p.lean = -0.16 * back + (big ? 0.32 : 0.24) * go
+      p.sy = 1 - 0.06 * back + 0.05 * go; p.sx = 1 + 0.05 * back
+      if (big) {
+        p.dy = Math.sin(Math.PI * seg(t, 0.05, impact + 0.1)) * 0.45
+        const pulse = Math.sin(Math.PI * seg(t, 0, dur)) * 0.12
+        p.sx += pulse; p.sy += pulse
+      }
+      break
+    }
+    case 'hit': {
+      const k = seg(t, 0, SPRITE_DUR.hit)
+      const kb = Math.sin(Math.PI * Math.min(1, k * 1.6)) * (1 - k * 0.4)
+      p.dx = -0.38 * kb + Math.sin(t * 70) * 0.04 * (1 - k)
+      p.lean = -0.3 * kb
+      p.sy = 1 - 0.07 * kb; p.sx = 1 + 0.05 * kb
+      break
+    }
+    case 'death': {
+      const k = ease(seg(t, 0, SPRITE_DUR.death))
+      p.dx = -0.4 * k; p.lean = -1.45 * k; p.dy = Math.sin(Math.PI * Math.min(1, k * 1.4)) * 0.15
+      break
+    }
+    case 'victory': {
+      const hop = Math.abs(Math.sin(t * 5))
+      p.dy = hop * 0.28; p.sy = 1 + 0.06 * (hop - 0.5); p.sx = 1 - 0.04 * (hop - 0.5); p.lean = 0.06 * Math.sin(t * 2.5)
+      break
+    }
+  }
+  return p
+}
+
 async function fetchModel(url: string): Promise<GLTF> {
   if (!url.endsWith('.glb.txt')) return loader.loadAsync(url)
   const res = await fetch(url)
@@ -48,6 +109,11 @@ class Fighter3D {
   cfg?: CharacterModel
   lunge = 0
 
+  // nhân vật 2D
+  sprite?: { rig: THREE.Group; body: THREE.Group; mat: THREE.MeshBasicMaterial; shadow: THREE.Mesh }
+  sMove: Move = 'idle'
+  sT = 0
+
   side: Side
   constructor(side: Side, x: number) {
     this.side = side
@@ -60,6 +126,7 @@ class Fighter3D {
   async init(hero: HeroId) {
     const cfg = CHARACTERS[hero]
     this.cfg = cfg
+    if (cfg.sprite) return this.initSprite(cfg.sprite.url, cfg.sprite.height)
     const gltf = await load(cfg.url)
     const model = cloneSkinned(gltf.scene)
     model.scale.setScalar(cfg.scale)
@@ -94,9 +161,40 @@ class Fighter3D {
     this.play('idle')
   }
 
+  private async initSprite(url: string, height: number) {
+    const tex = await loadTex(url)
+    const img = tex.image as { width: number; height: number }
+    const w = (height * img.width) / img.height
+    const geo = new THREE.PlaneGeometry(w, height)
+    geo.translate(0, height / 2, 0) // điểm xoay ở dưới chân
+    const mat = new THREE.MeshBasicMaterial({ map: tex, transparent: true, alphaTest: 0.05, toneMapped: false, side: THREE.DoubleSide })
+    const plane = new THREE.Mesh(geo, mat)
+    // nhân vật bên phải lật ảnh (soi gương) để hai bên đối xứng nhau
+    if (this.side === 'bot') plane.scale.x = -1
+    const body = new THREE.Group()
+    body.add(plane)
+    // bóng tròn dưới chân
+    const shadow = new THREE.Mesh(new THREE.CircleGeometry(w * 0.32, 32), new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.35, depthWrite: false }))
+    shadow.rotation.x = -Math.PI / 2
+    shadow.position.y = 0.012
+    shadow.scale.y = 0.45
+    const rig = new THREE.Group()
+    rig.rotation.y = -this.root.rotation.y // luôn nhìn thẳng ra người xem
+    rig.add(shadow, body)
+    this.root.add(rig)
+    this.sprite = { rig, body, mat, shadow }
+    this.play('idle')
+  }
+
   play(move: Move) {
     if (this.locked && move !== 'death' && move !== 'victory') return
     if (move === 'death' || move === 'victory') this.locked = true
+    if (this.sprite) {
+      if (move === 'hit') this.flash = 1
+      this.sMove = move
+      this.sT = 0
+      return
+    }
     const next = this.actions.get(move) ?? (move === 'special' ? this.actions.get('attack') : undefined)
     if (move === 'hit') this.flash = 1
     if (move === 'attack' || move === 'special') this.lunge = 1
@@ -109,7 +207,29 @@ class Fighter3D {
     this.current = next
   }
 
+  private updateSprite(dt: number) {
+    const sp = this.sprite!
+    this.sT += dt
+    const dur = SPRITE_DUR[this.sMove]
+    if (dur && this.sT >= dur && this.sMove !== 'death') { this.sMove = this.locked ? this.sMove : 'idle'; if (this.sMove === 'idle') this.sT = 0 }
+    const impact = (this.cfg?.impactMs?.[this.sMove === 'special' ? 'special' : 'attack'] ?? 330) / 1000
+    const pose = spritePose(this.sMove, this.sMove === 'death' ? Math.min(this.sT, dur) : this.sT, this.cfg?.lunge ?? 1, impact)
+    const dir = this.side === 'me' ? 1 : -1
+    // ảnh 2D dang tay rộng: đứng lùi vào giữa một chút để không bị cắt mép trên điện thoại
+    const IN = 0.3
+    sp.body.position.set(dir * (pose.dx + IN), pose.dy, 0)
+    sp.body.rotation.z = -dir * pose.lean
+    sp.body.scale.set(pose.sx, pose.sy, 1)
+    sp.shadow.position.x = dir * (pose.dx + IN)
+    const sh = 1 - Math.min(0.5, pose.dy)
+    sp.shadow.scale.set(sh, 0.45 * sh, 1)
+    if (this.flash > 0) this.flash = Math.max(0, this.flash - dt * 2.5)
+    const f = this.flash
+    sp.mat.color.setRGB(1, 1 - 0.6 * f, 1 - 0.65 * f)
+  }
+
   update(dt: number) {
+    if (this.sprite) return this.updateSprite(dt)
     this.mixer?.update(dt)
     // lao lên phía đối thủ rồi lùi về
     if (this.lunge > 0) this.lunge = Math.max(0, this.lunge - dt * 2.4)

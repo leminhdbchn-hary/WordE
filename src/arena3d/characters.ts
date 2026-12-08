@@ -12,7 +12,17 @@ import type { HeroId } from '../game/types'
 
 export type Move = 'idle' | 'attack' | 'hit' | 'death' | 'victory' | 'special'
 
+/** Nhân vật 2D: một ảnh PNG/WebP nền trong suốt, chuyển động do code tạo ra */
+export interface Sprite2D {
+  /** Đường dẫn ảnh, tính từ thư mục public/ */
+  url: string
+  /** Chiều cao trên sân (nhân vật 3D cao khoảng 1,8) */
+  height: number
+}
+
 export interface CharacterModel {
+  /** Nếu có: dùng ảnh 2D thay cho mô hình 3D (bỏ qua url/clips/scale) */
+  sprite?: Sprite2D
   /** Đường dẫn file .glb, tính từ thư mục public/ */
   url: string
   /** Tên chuyển động trong file .glb ứng với từng hành động của game */
@@ -45,12 +55,19 @@ const MIXAMO_CLIPS: Record<Move, string> = {
   idle: 'Idle', attack: 'Attack', hit: 'Hit', death: 'Death', victory: 'Victory', special: 'Special',
 }
 
+const NONE = { url: '', clips: ROBOT_CLIPS, scale: 1 }
+
 export const CHARACTERS: Record<HeroId, CharacterModel> = {
-  knight: { url: 'models/robot.glb.txt', clips: ROBOT_CLIPS, scale: 0.5, tint: { material: 'Main', color: '#7FB2FF' } },
+  // Hiệp sĩ Lá Chắn: ảnh 2D của Minh, lao lên chém
+  knight: { ...NONE, sprite: { url: 'sprites/knight.webp', height: 1.6 }, lunge: 0.9, impactMs: { attack: 330, special: 420 } },
   axe: { url: 'models/robot.glb.txt', clips: ROBOT_CLIPS, scale: 0.5, tint: { material: 'Main', color: '#FF8A65' } },
-  ninja: { url: 'models/robot.glb.txt', clips: ROBOT_CLIPS, scale: 0.5, tint: { material: 'Main', color: '#B39DFF' } },
-  // Pháp sư Tinh Tú: mô hình của Minh (Meshy + Mixamo), màu chiếu từ ảnh gốc
-  mage: { url: 'models/mage.glb.txt', clips: MIXAMO_CLIPS, scale: 1.35, brightness: 1.1,
-    lunge: 0.3, speed: { attack: 1.3, special: 1.35, hit: 1.25, victory: 1 },
-    impactMs: { attack: 600, special: 1000 }, projectile: '#7ff0ff' },
+  // Phù thủy Tím: ảnh 2D của Minh, bắn phép
+  ninja: { ...NONE, sprite: { url: 'sprites/witch.webp', height: 1.75 }, lunge: 0.35, impactMs: { attack: 520, special: 620 }, projectile: '#e48bff' },
+  // Pháp sư Tinh Tú: ảnh 2D của Minh, bắn phép
+  mage: { ...NONE, sprite: { url: 'sprites/wizard.webp', height: 1.8 }, lunge: 0.35, impactMs: { attack: 560, special: 700 }, projectile: '#9f8bff' },
 }
+
+/** Mô hình 3D pháp sư (Meshy + Mixamo) — giữ lại, muốn dùng thì gán vào `mage` ở trên */
+export const MAGE_3D: CharacterModel = { url: 'models/mage.glb.txt', clips: MIXAMO_CLIPS, scale: 1.35, brightness: 1.1,
+  lunge: 0.3, speed: { attack: 1.3, special: 1.35, hit: 1.25, victory: 1 },
+  impactMs: { attack: 600, special: 1000 }, projectile: '#7ff0ff' }

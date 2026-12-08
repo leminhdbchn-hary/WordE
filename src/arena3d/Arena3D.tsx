@@ -18,6 +18,8 @@ const Arena3D = forwardRef<ArenaHandle, { me: HeroId; bot: HeroId; fallback: Rea
       if (state === 'failed' || !host.current) return
       const s = new ArenaScene(host.current)
       scene.current = s
+      // ?debug: mở sân đấu từ bảng điều khiển trình duyệt để thử chuyển động
+      if (new URLSearchParams(location.search).has('debug')) (window as unknown as { arena: ArenaScene }).arena = s
       s.setHeroes(me, bot).then(() => setState('ready')).catch((e) => { console.error(e); setState('failed') })
       return () => { s.dispose(); scene.current = null }
       // eslint-disable-next-line react-hooks/exhaustive-deps
