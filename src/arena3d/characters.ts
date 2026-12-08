@@ -99,8 +99,9 @@ export const CHARACTERS: Record<Skin, CharacterModel> = {
   // Phù thủy Tím (Phù thủy rừng): bộ tư thế của Minh, ra chưởng lá xanh
   ninja: { ...NONE, sprite: { url: 'sprites/witch', poses: true, height: H, hand: [0.1, 0.2], palm: [0.88, 0.38] },
     lunge: 0.3, impactMs: { attack: 1000, special: 1800 }, projectile: '#9dff6b', beast: 'dragon' },
-  // Pháp sư Tinh Tú: mô hình 3D của Minh (Meshy + Mixamo)
-  mage: MAGE_3D,
+  // Pháp sư Tinh Tú dùng bộ tư thế theo chân dung ở màn chọn nhân vật.
+  mage: { ...NONE, sprite: { url: 'sprites/moonwitch', poses: true, height: H, hand: [0.16, 0.25], palm: [0.78, 0.46] },
+    lunge: 0.3, impactMs: MAGE_3D.impactMs, projectile: MAGE_3D.projectile, beast: MAGE_3D.beast },
   // Quái vật cho chế độ đấu với máy
   'monster-green': { ...NONE, sprite: { url: 'sprites/monster-green', poses: true, height: H * 1.05, hand: [0.24, 0.6], palm: [0.86, 0.55] },
     lunge: 0.35, impactMs: { attack: 1000, special: 1800 }, projectile: '#a6ff4d', beast: 'dragon' },

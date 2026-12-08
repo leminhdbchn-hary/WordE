@@ -190,3 +190,15 @@ h1 { margin: 0; font-size: 36px; font-weight: 800; }
 .duel-header h1 { padding:2px 20px; border-radius:999px; }
 .word-audio { display:grid; place-items:center; }
 .avatar.portrait { object-fit:cover; background:radial-gradient(ellipse at 50% 55%,#405679,#132038 80%); border:1.5px solid #cba463; }
+.sprite-arena { background-size:cover; background-position:center; }
+.sprite-arena .fighter { width:42%; }
+.sprite-arena .fighter small { color:white; text-shadow:0 1px 4px #111; }
+.battle-sprite { display:grid; width:100%; max-width:170px; }
+.battle-sprite img { width:100%; grid-area:1/1; }
+.sprite-arena .fighter:last-child .battle-sprite { transform:scaleX(-1); }
+.battle-sprite.has-shield { filter:drop-shadow(0 0 4px #7fb2ff); }
+.battle-sprite:has(.release-pose) img:first-child { animation:hideCharge .18s step-end forwards; }
+.battle-sprite .release-pose { animation:showStrike .18s step-end forwards; }
+@keyframes hideCharge { to { opacity:0; } }
+@keyframes showStrike { from { opacity:0; } to { opacity:1; } }
+@media(prefers-reduced-motion:reduce) { .battle-sprite:has(.release-pose) img:first-child { visibility:hidden; } }

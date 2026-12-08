@@ -11,7 +11,7 @@ import type { NetSession } from './net'
 // 3D chỉ tải khi vào trận, để các màn hình chọn mở nhanh
 const Arena3D = lazy(() => import('./arena3d/Arena3D'))
 import type { ArenaHandle } from './arena3d/Arena3D'
-import { MONSTERS, type Skin } from './arena3d/characters'
+import { CHARACTERS, MONSTERS, type Skin } from './arena3d/characters'
 
 export interface Mistake { word: string; vi: string; picked: string | null }
 export interface MatchSummary {
@@ -34,6 +34,18 @@ const QUESTION_HINT: Record<Question['kind'], string> = {
 
 const BOT_HEROES: HeroId[] = ['knight', 'axe', 'ninja', 'mage']
 const QUESTION_MS = SECONDS_PER_QUESTION * 1000
+
+function BattleSprite({ skin, action, won, shield }: { skin: Skin; action: string; won: boolean; shield: boolean }) {
+  const sprite = CHARACTERS[skin].sprite
+  if (!sprite) return <Avatar hero={skin.startsWith('monster-') ? 'mage' : skin as HeroId} size={92} />
+  const base = import.meta.env.BASE_URL + sprite.url
+  const attacking = !won && action.startsWith('lunge')
+  const pose = won ? 'victory' : attacking ? 'charge' : action === 'shake' ? 'hit' : 'idle'
+  return <span className={'battle-sprite' + (shield ? ' has-shield' : '')}>
+    <img src={base + '-' + pose + '.webp'} alt="" />
+    {attacking && <img className="release-pose" src={base + '-attack.webp'} alt="" />}
+  </span>
+}
 
 function SpeakerIcon({ muted = false }: { muted?: boolean }) {
   return <svg width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
@@ -66,6 +78,7 @@ export default function Battle({ level, hero, botLevel, pvp, onDone, onQuit }: {
   const [roundDamage, setRoundDamage] = useState<number | null>(null)
   const [hidden, setHidden] = useState<string[]>([])
   const [fx, setFx] = useState<Fx[]>([])
+  const [winner, setWinner] = useState<'me' | 'bot' | null>(null)
   const [anim, setAnim] = useState<{ me: string; bot: string }>({ me: '', bot: '' })
 
   const startRef = useRef(0)
@@ -111,6 +124,7 @@ export default function Battle({ level, hero, botLevel, pvp, onDone, onQuit }: {
     if (ended.current) return
     ended.current = true
     const res = outcome(me, bot)
+    setWinner(res === 'win' ? 'me' : res === 'lose' ? 'bot' : null)
     const ko = me.hp <= 0 || bot.hp <= 0
     if (res === 'win') { if (ko) arena.current?.play('bot', 'death'); arena.current?.play('me', 'victory') }
     else if (res === 'lose') { if (ko) arena.current?.play('me', 'death'); arena.current?.play('bot', 'victory') }
@@ -342,15 +356,15 @@ export default function Battle({ level, hero, botLevel, pvp, onDone, onQuit }: {
     : picked === q.answer ? 'Chính xác!' + (roundDamage ? ' +' + roundDamage + ' sát thương' : '')
     : (picked === null ? 'Hết giờ' : 'Chưa đúng') + ' · ' + q.answer
   const arena2D = (
-    <div className="arena">
+    <div className="arena sprite-arena" style={{ backgroundImage: `url(${import.meta.env.BASE_URL}fx/arena-bg.webp)` }}>
       <div className={`fighter ${anim.me}`}>
-        <Avatar hero={me.hero} size={92} className={me.shield ? 'shielded' : ''} />
+        <BattleSprite skin={me.hero} action={anim.me} won={winner === 'me'} shield={me.shield} />
         <small>{heroById(me.hero).name}</small>
         {fx.filter((f) => f.target === 'me').map((f) => <span key={f.id} className={`float ${f.kind}`}>{f.text}</span>)}
       </div>
       <div className={`fighter ${anim.bot}`}>
-        <Avatar hero={bot.hero} size={92} className={bot.shield ? 'shielded' : ''} />
-        <small>{heroById(bot.hero).name}</small>
+        <BattleSprite skin={botSkin} action={anim.bot} won={winner === 'bot'} shield={bot.shield} />
+        <small>{opponent}</small>
         {fx.filter((f) => f.target === 'bot').map((f) => <span key={f.id} className={`float ${f.kind}`}>{f.text}</span>)}
       </div>
     </div>
