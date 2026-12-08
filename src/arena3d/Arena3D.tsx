@@ -1,14 +1,13 @@
 import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
-import type { HeroId } from '../game/types'
-import type { Move } from './characters'
+import type { Move, Skin } from './characters'
 import { ArenaScene, webglAvailable } from './scene'
 import type { Side } from './scene'
 
 export interface ArenaHandle { play: (side: Side, move: Move) => void; setShield: (side: Side, on: boolean) => void; strike: (side: Side, move: 'attack' | 'special', hits: boolean) => void }
 
 /** Sân đấu 3D. Nếu máy không hỗ trợ 3D hoặc tải mô hình lỗi thì hiện `fallback` (bản 2D). */
-const Arena3D = forwardRef<ArenaHandle, { me: HeroId; bot: HeroId; fallback: ReactNode; children?: ReactNode }>(
+const Arena3D = forwardRef<ArenaHandle, { me: Skin; bot: Skin; fallback: ReactNode; children?: ReactNode }>(
   function Arena3D({ me, bot, fallback, children }, ref) {
     const host = useRef<HTMLDivElement>(null)
     const scene = useRef<ArenaScene | null>(null)

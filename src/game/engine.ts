@@ -96,8 +96,8 @@ export function castSpecial(user: Fighter, foe: Fighter, by: 'me' | 'bot'): [Fig
   }
   switch (u.hero) {
     case 'knight': u = { ...u, shield: true }; events.push({ by, amount: 0, blocked: false, label: 'Giơ khiên!' }); break
-    case 'axe': strike(25, 'Bổ rìu!'); break
-    case 'ninja': strike(10, 'Phi tiêu!'); if (f.hp > 0) strike(10, 'Phi tiêu!'); break
+    case 'axe': strike(25, 'Đâm xuyên!'); break
+    case 'ninja': strike(10, 'Song phép!'); if (f.hp > 0) strike(10, 'Song phép!'); break
     case 'mage': u = { ...u, prophecyLeft: 2 }; strike(10, 'Tiên tri!'); break
   }
   return [u, f, events]

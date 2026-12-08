@@ -11,6 +11,7 @@ import type { NetSession } from './net'
 // 3D chỉ tải khi vào trận, để các màn hình chọn mở nhanh
 const Arena3D = lazy(() => import('./arena3d/Arena3D'))
 import type { ArenaHandle } from './arena3d/Arena3D'
+import { MONSTERS, type Skin } from './arena3d/characters'
 
 export interface Mistake { word: string; vi: string; picked: string | null }
 export interface MatchSummary {
@@ -39,6 +40,8 @@ export default function Battle({ level, hero, botLevel, pvp, onDone, onQuit }: {
 }) {
   const questions = useMemo<Question[]>(() => pvp?.questions ?? makeMatch(level, QUESTIONS_PER_MATCH, canSpeak()), [level, pvp])
   const botHero = useMemo(() => pvp?.oppHero ?? BOT_HEROES[Math.floor(Math.random() * 4)], [pvp])
+  // đấu với máy: đối thủ mang hình quái vật
+  const botSkin = useMemo<Skin>(() => (pvp ? botHero : MONSTERS[Math.floor(Math.random() * MONSTERS.length)]), [pvp, botHero])
   const net = pvp?.net
   const isHost = net?.role === 'host'
   const isGuest = net?.role === 'guest'
@@ -351,10 +354,10 @@ export default function Battle({ level, hero, botLevel, pvp, onDone, onQuit }: {
     <div className="screen battle">
       <div className="grid2 tight">
         <HpBar label="Bạn" hp={me.hp} color="#5FD4B0" />
-        <HpBar label={pvp ? pvp.oppName : `Máy (${BOTS[botLevel].name})`} hp={bot.hp} color="#FF8A65" right />
+        <HpBar label={pvp ? pvp.oppName : `Quái vật (${BOTS[botLevel].name})`} hp={bot.hp} color="#FF8A65" right />
       </div>
       <Suspense fallback={arena2D}>
-        <Arena3D ref={arena} me={me.hero} bot={botHero} fallback={arena2D}>
+        <Arena3D ref={arena} me={me.hero} bot={botSkin} fallback={arena2D}>
           {center}
           <div className="fx-left">{fx.filter((f) => f.target === 'me').map((f) => <span key={f.id} className={`float ${f.kind}`}>{f.text}</span>)}</div>
           <div className="fx-right">{fx.filter((f) => f.target === 'bot').map((f) => <span key={f.id} className={`float ${f.kind}`}>{f.text}</span>)}</div>
@@ -381,7 +384,7 @@ export default function Battle({ level, hero, botLevel, pvp, onDone, onQuit }: {
           {q.options.map((o) => (
             <button key={o} type="button" className={`answer ${optClass(o)}`} disabled={phase !== 'question' || hidden.includes(o)} style={hidden.includes(o) ? { visibility: 'hidden' } : undefined} onClick={() => resolve(o)}>
               {o}
-              {phase === 'reveal' && botPick === o && <span className="bot-tag">{pvp ? 'Bạn ấy' : 'Máy'}</span>}
+              {phase === 'reveal' && botPick === o && <span className="bot-tag">{pvp ? 'Bạn ấy' : 'Quái vật'}</span>}
             </button>
           ))}
         </div>

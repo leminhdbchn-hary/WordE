@@ -12,10 +12,16 @@ import type { HeroId } from '../game/types'
 
 export type Move = 'idle' | 'attack' | 'hit' | 'death' | 'victory' | 'special'
 
-/** Nhân vật 2D: một ảnh PNG/WebP nền trong suốt, chuyển động do code tạo ra */
+/** Bộ tư thế 2D: mỗi tư thế là một ảnh "<tên>-<tư thế>.webp" */
+export type Pose = 'idle' | 'charge' | 'attack' | 'hit' | 'victory'
+export const POSES: Pose[] = ['idle', 'charge', 'attack', 'hit', 'victory']
+
+/** Nhân vật 2D: ảnh nền trong suốt; chuyển động do code tạo ra, có bộ tư thế thì đổi ảnh theo động tác */
 export interface Sprite2D {
-  /** Đường dẫn ảnh, tính từ thư mục public/ */
+  /** Ảnh đơn (vd 'sprites/knight.webp') hoặc tiền tố bộ tư thế (vd 'sprites/witch' → sprites/witch-idle.webp ...) */
   url: string
+  /** true: `url` là tiền tố bộ 5 tư thế (thủ thế, tụ lực, ra đòn, trúng đòn, mừng thắng) */
+  poses?: boolean
   /** Chiều cao trên sân (nhân vật 3D cao khoảng 1,8) */
   height: number
   /** Vị trí tay/đầu gậy trên ảnh, tính theo tỉ lệ [ngang, dọc] từ góc trên bên trái (0..1) */
@@ -25,6 +31,10 @@ export interface Sprite2D {
 }
 
 export interface CharacterModel {
+  /** Chiều cao trên sân (mô hình 3D tự co giãn cho bằng chiều cao này) */
+  height?: number
+  /** Chiêu đặc biệt hiện hình: rồng hoặc phượng hoàng bay tới đối thủ */
+  beast?: 'dragon' | 'phoenix'
   /** Nếu có: dùng ảnh 2D thay cho mô hình 3D (bỏ qua url/clips/scale) */
   sprite?: Sprite2D
   /** Đường dẫn file .glb, tính từ thư mục public/ */
@@ -63,20 +73,37 @@ const MIXAMO_CLIPS: Record<Move, string> = {
 
 const NONE = { url: '', clips: ROBOT_CLIPS, scale: 1 }
 
+/** Mọi nhân vật cao bằng nhau trên sân (đơn vị cảnh 3D) */
+export const FIGHTER_HEIGHT = 1.8
+
+/** Ngoài các anh hùng, máy có thể mặc "áo" quái vật */
+export type Skin = HeroId | 'monster-green' | 'monster-purple'
+export const MONSTERS: Skin[] = ['monster-green', 'monster-purple']
+
 /** Mô hình 3D pháp sư (Meshy + Mixamo) */
-export const MAGE_3D: CharacterModel = { url: 'models/mage.glb.txt', clips: MIXAMO_CLIPS, scale: 1.35, brightness: 1.1,
+export const MAGE_3D: CharacterModel = { url: 'models/mage.glb.txt', clips: MIXAMO_CLIPS, scale: 1.35, height: FIGHTER_HEIGHT * 1.12, brightness: 1.1,
   lunge: 0.3, speed: { attack: 1.3, special: 1.35, hit: 1.25, victory: 1 },
-  impactMs: { attack: 600, special: 1000 }, projectile: '#7ff0ff' }
+  impactMs: { attack: 600, special: 1250 }, projectile: '#7ff0ff', beast: 'phoenix' }
 
-/** Ông pháp sư râu trắng 2D (ảnh của Minh) — đang cất, muốn dùng thì gán vào `mage` ở dưới */
-export const WIZARD_2D: CharacterModel = { ...NONE, sprite: { url: 'sprites/wizard.webp', height: 1.8, hand: [0.052, 0.22], palm: [0.965, 0.43] }, lunge: 0.35, impactMs: { attack: 680, special: 1000 }, projectile: '#8f7bff' }
+const H = FIGHTER_HEIGHT * 1.08 // ảnh có khoảng trống cho hiệu ứng nên cao hơn một chút
 
-export const CHARACTERS: Record<HeroId, CharacterModel> = {
+/** Ông pháp sư râu trắng 2D (bộ tư thế của Minh) — đang cất, muốn dùng thì gán vào `mage` ở dưới */
+export const WIZARD_2D: CharacterModel = { ...NONE, sprite: { url: 'sprites/wizard', poses: true, height: H, hand: [0.16, 0.18], palm: [0.85, 0.42] },
+  lunge: 0.3, impactMs: { attack: 680, special: 1250 }, projectile: '#c78bff', beast: 'phoenix' }
+
+export const CHARACTERS: Record<Skin, CharacterModel> = {
   // Hiệp sĩ Lá Chắn: ảnh 2D của Minh, lao lên chém
-  knight: { ...NONE, sprite: { url: 'sprites/knight.webp', height: 1.6, hand: [0.06, 0.16] }, lunge: 0.9, impactMs: { attack: 340, special: 520 }, fx: '#ffd36b' },
-  axe: { url: 'models/robot.glb.txt', clips: ROBOT_CLIPS, scale: 0.5, tint: { material: 'Main', color: '#FF8A65' } },
-  // Phù thủy Tím: ảnh 2D của Minh, bắn phép
-  ninja: { ...NONE, sprite: { url: 'sprites/witch.webp', height: 1.75, hand: [0.035, 0.28], palm: [0.96, 0.45] }, lunge: 0.35, impactMs: { attack: 640, special: 950 }, projectile: '#e48bff' },
+  knight: { ...NONE, sprite: { url: 'sprites/knight.webp', height: FIGHTER_HEIGHT * 0.95, hand: [0.06, 0.16] }, lunge: 0.9, impactMs: { attack: 340, special: 520 }, fx: '#ffd36b' },
+  // Sát thủ Áo Choàng: bộ tư thế của Minh, lao lên chém dao
+  axe: { ...NONE, sprite: { url: 'sprites/assassin', poses: true, height: H, hand: [0.15, 0.25] }, lunge: 0.95, impactMs: { attack: 360, special: 560 }, fx: '#c99bff' },
+  // Phù thủy Tím (Phù thủy rừng): bộ tư thế của Minh, ra chưởng lá xanh
+  ninja: { ...NONE, sprite: { url: 'sprites/witch', poses: true, height: H, hand: [0.1, 0.2], palm: [0.88, 0.38] },
+    lunge: 0.3, impactMs: { attack: 640, special: 1250 }, projectile: '#9dff6b', beast: 'dragon' },
   // Pháp sư Tinh Tú: mô hình 3D của Minh (Meshy + Mixamo)
   mage: MAGE_3D,
+  // Quái vật cho chế độ đấu với máy
+  'monster-green': { ...NONE, sprite: { url: 'sprites/monster-green', poses: true, height: H * 1.05, hand: [0.24, 0.6], palm: [0.86, 0.55] },
+    lunge: 0.35, impactMs: { attack: 640, special: 1250 }, projectile: '#a6ff4d', beast: 'dragon' },
+  'monster-purple': { ...NONE, sprite: { url: 'sprites/monster-purple', poses: true, height: H * 0.98, hand: [0.12, 0.65], palm: [0.85, 0.6] },
+    lunge: 0.35, impactMs: { attack: 640, special: 1250 }, projectile: '#d78bff', beast: 'phoenix' },
 }

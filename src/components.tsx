@@ -11,7 +11,9 @@ const ICONS: Record<HeroId, string> = {
 // Nhân vật 2D: khung tròn chỉ lấy phần đầu (vị trí tính theo % ảnh, zoom = phóng to)
 const FACES: Partial<Record<HeroId, { url: string; x: number; y: number; zoom: number }>> = {
   knight: { url: 'sprites/knight.webp', x: 46, y: 14, zoom: 300 },
-  ninja: { url: 'sprites/witch.webp', x: 52, y: 8, zoom: 290 },
+  axe: { url: 'sprites/assassin-idle.webp', x: 50, y: 12, zoom: 230 },
+  ninja: { url: 'sprites/witch-idle.webp', x: 50, y: 12, zoom: 220 },
+  mage: { url: 'sprites/moonwitch-idle.webp', x: 52, y: 14, zoom: 220 },
 }
 
 export function Avatar({ hero, size = 72, className = '' }: { hero: HeroId; size?: number; className?: string }) {

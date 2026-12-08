@@ -23,11 +23,63 @@ function glowTexture() {
   return t
 }
 
+/** Vẽ hình rồng / phượng hoàng (trắng, viền sáng mờ) để tô màu bằng vật liệu. Nhìn sang phải. */
+function beastTexture(kind: 'dragon' | 'phoenix') {
+  const c = document.createElement('canvas')
+  c.width = c.height = 256
+  const g = c.getContext('2d')!
+  g.lineCap = 'round'; g.lineJoin = 'round'
+  const shape = () => {
+    g.beginPath()
+    if (kind === 'dragon') {
+      // đầu rồng: gáy → trán → mõm → hàm trên → miệng há → hàm dưới → cổ
+      g.moveTo(58, 112); g.quadraticCurveTo(95, 70, 150, 84); g.quadraticCurveTo(195, 88, 226, 100)
+      g.quadraticCurveTo(240, 106, 234, 116); g.lineTo(196, 124); g.lineTo(150, 132)
+      g.lineTo(212, 148); g.quadraticCurveTo(220, 156, 204, 162); g.quadraticCurveTo(160, 170, 128, 168)
+      g.quadraticCurveTo(95, 178, 66, 172); g.quadraticCurveTo(40, 150, 58, 112)
+      // bờm gai sau gáy
+      for (let i = 0; i < 4; i++) { const y = 118 + i * 14; g.moveTo(62, y); g.lineTo(18 - i * 2, y - 14 + i * 6); g.lineTo(60, y + 10) }
+      g.fill()
+      // sừng và râu
+      g.lineWidth = 9
+      g.beginPath(); g.moveTo(112, 88); g.quadraticCurveTo(70, 52, 22, 46); g.stroke()
+      g.beginPath(); g.moveTo(132, 84); g.quadraticCurveTo(100, 40, 52, 26); g.stroke()
+      g.lineWidth = 4
+      g.beginPath(); g.moveTo(226, 112); g.bezierCurveTo(250, 140, 214, 170, 248, 200); g.stroke()
+      g.beginPath(); g.moveTo(196, 126); g.bezierCurveTo(215, 165, 180, 190, 214, 226); g.stroke()
+    } else {
+      // phượng hoàng: thân, đầu, mỏ, hai cánh dang, đuôi dài
+      g.ellipse(160, 124, 44, 16, -0.08, 0, Math.PI * 2)
+      g.moveTo(214, 112); g.arc(204, 112, 13, 0, Math.PI * 2)
+      g.moveTo(214, 106); g.lineTo(240, 114); g.lineTo(214, 120)
+      g.moveTo(170, 116); g.lineTo(132, 24); g.lineTo(104, 46); g.lineTo(96, 8); g.lineTo(70, 44); g.lineTo(52, 18); g.lineTo(46, 66); g.lineTo(18, 56); g.lineTo(42, 96); g.lineTo(120, 122)
+      g.moveTo(166, 134); g.lineTo(126, 206); g.lineTo(100, 188); g.lineTo(84, 226); g.lineTo(64, 192); g.lineTo(38, 210); g.lineTo(44, 166); g.lineTo(116, 134)
+      g.fill()
+      g.lineWidth = 6
+      for (const [x, y] of [[8, 120], [14, 150], [24, 96]] as const) { g.beginPath(); g.moveTo(122, 128); g.quadraticCurveTo(70, (y + 128) / 2 + 12, x, y); g.stroke() }
+      g.lineWidth = 4
+      g.beginPath(); g.moveTo(198, 102); g.quadraticCurveTo(186, 80, 168, 74); g.stroke()
+      g.beginPath(); g.moveTo(204, 100); g.quadraticCurveTo(198, 76, 184, 64); g.stroke()
+    }
+  }
+  g.fillStyle = g.strokeStyle = '#ffffff'
+  g.shadowColor = '#ffffff'; g.shadowBlur = 22
+  g.globalAlpha = 0.55; shape()
+  g.shadowBlur = 6; g.globalAlpha = 1; shape()
+  // mắt: khoét lỗ cho thấy hình rõ hơn
+  g.globalCompositeOperation = 'destination-out'
+  g.beginPath(); g.arc(kind === 'dragon' ? 168 : 206, kind === 'dragon' ? 100 : 110, kind === 'dragon' ? 7 : 4, 0, Math.PI * 2); g.fill()
+  const t = new THREE.CanvasTexture(c)
+  t.colorSpace = THREE.SRGBColorSpace
+  return t
+}
+
 const rand = (a: number, b: number) => a + Math.random() * (b - a)
 
 export class Vfx {
   private items: Item[] = []
   private tex = glowTexture()
+  private beastTex: Partial<Record<'dragon' | 'phoenix', THREE.Texture>> = {}
   private shakeAmt = 0
   private flashMesh: THREE.Mesh
   private flashMat: THREE.MeshBasicMaterial
@@ -222,6 +274,75 @@ export class Vfx {
       sp += dt
       while (sp > 0.03) { sp -= 0.03; if (reach >= 1) this.sparks(b, color, 2, 3, 0.14, 0.4) }
       if (k >= 1) { for (const s of [...outer, ...inner, head]) this.kill(s); return false }
+      return true
+    })
+  }
+
+  /**
+   * Rồng / phượng hoàng bay tới đối thủ. Rồng lượn hình sóng với thân dài bằng các đốm sáng;
+   * phượng hoàng vỗ cánh, kéo theo đuôi lửa. Gọi onHit khi tới nơi.
+   */
+  beast(kind: 'dragon' | 'phoenix', from: THREE.Vector3, to: () => THREE.Vector3, color: THREE.ColorRepresentation, ms: number, onHit: () => void) {
+    const tex = (this.beastTex[kind] ??= beastTexture(kind))
+    const mk = (c: THREE.ColorRepresentation, o: number) => new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, color: c, transparent: true, opacity: o, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false }))
+    const glow = mk(color, 1), core = mk(0xffffff, 0.55)
+    for (const s of [glow, core]) { s.renderOrder = 11; this.scene.add(s) }
+    const size = kind === 'dragon' ? 1.6 : 1.7
+    const body: THREE.Sprite[] = []
+    const hist: THREE.Vector3[] = []
+    if (kind === 'dragon') for (let i = 0; i < 34; i++) body.push(this.dot(color, 0.1))
+    let t = 0, sp = 0
+    const life = ms / 1000
+    const pos = new THREE.Vector3(), prev = from.clone()
+    this.pop(from, color, 0.4, 1.6, 0.3)
+    this.add((dt) => {
+      t += dt
+      const k = Math.min(1, t / life)
+      const b = to()
+      pos.lerpVectors(from, b, k)
+      if (kind === 'dragon') pos.y += Math.sin(k * Math.PI * 3) * 0.35 * (1 - k * 0.6) + Math.sin(k * Math.PI) * 0.3
+      else pos.y += Math.sin(k * Math.PI) * 0.7
+      const vel = pos.clone().sub(prev)
+      prev.copy(pos)
+      const goingLeft = b.x < from.x
+      const ang = Math.atan2(vel.y, Math.abs(vel.x) + 1e-4) * (goingLeft ? -1 : 1)
+      const flap = kind === 'phoenix' ? 0.75 + 0.35 * Math.sin(t * 28) : 1
+      const grow = Math.min(1, t / 0.12)
+      for (const [s, f] of [[glow, 1], [core, 0.8]] as const) {
+        s.position.copy(pos)
+        s.material.rotation = ang
+        s.scale.set(size * f * grow * (goingLeft ? -1 : 1), size * f * grow * flap, 1)
+      }
+      if (kind === 'dragon') {
+        hist.unshift(pos.clone())
+        if (hist.length > 120) hist.pop()
+        body.forEach((d, i) => {
+          const h = hist[Math.min(hist.length - 1, 2 + i * 2)]
+          d.position.copy(h).add(new THREE.Vector3(goingLeft ? 0.35 : -0.35, -0.05, 0).multiplyScalar(Math.max(0, 1 - i / 6)))
+          d.scale.setScalar((0.42 - i * 0.009) * grow)
+          d.material.opacity = 0.9 - i * 0.02
+        })
+      }
+      sp += dt
+      while (sp > 0.012) {
+        sp -= 0.012
+        const e = this.dot(kind === 'phoenix' ? (Math.random() < 0.5 ? 0xffb347 : color) : color, rand(0.1, 0.22))
+        e.position.copy(pos).add(new THREE.Vector3(goingLeft ? 0.4 : -0.4, rand(-0.2, 0.2), 0))
+        const v = new THREE.Vector3(goingLeft ? 1.5 : -1.5, rand(-0.5, 0.8), 0)
+        let u = 0
+        this.add((d) => {
+          u += d / 0.45
+          e.position.addScaledVector(v, d)
+          e.material.opacity = Math.max(0, 1 - u)
+          if (u >= 1) { this.kill(e); return false }
+          return true
+        })
+      }
+      if (k >= 1) {
+        for (const s of [glow, core, ...body]) this.kill(s)
+        onHit()
+        return false
+      }
       return true
     })
   }

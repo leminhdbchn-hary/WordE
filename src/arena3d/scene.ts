@@ -2,8 +2,7 @@ import * as THREE from 'three'
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
 import type { GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js'
 import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js'
-import type { HeroId } from '../game/types'
-import { CHARACTERS, type CharacterModel } from './characters'
+import { CHARACTERS, POSES, type CharacterModel, type Pose, type Skin } from './characters'
 import type { Move } from './characters'
 import { Vfx } from './vfx'
 
@@ -119,7 +118,7 @@ class Fighter3D {
   lunge = 0
 
   // nhân vật 2D
-  sprite?: { rig: THREE.Group; body: THREE.Group; plane: THREE.Mesh; mat: THREE.MeshBasicMaterial; shadow: THREE.Mesh; height: number; hand: THREE.Vector3; palm: THREE.Vector3 }
+  sprite?: { rig: THREE.Group; body: THREE.Group; plane: THREE.Mesh; mat: THREE.MeshBasicMaterial; shadow: THREE.Mesh; height: number; hand: THREE.Vector3; palm: THREE.Vector3; poses?: Record<Pose, THREE.Texture> }
   sMove: Move = 'idle'
   sT = 0
 
@@ -132,13 +131,25 @@ class Fighter3D {
     this.root.rotation.y = side === 'me' ? Math.PI / 2 - TURN_TO_VIEWER : -Math.PI / 2 + TURN_TO_VIEWER
   }
 
-  async init(hero: HeroId) {
+  async init(hero: Skin) {
     const cfg = CHARACTERS[hero]
     this.cfg = cfg
-    if (cfg.sprite) return this.initSprite(cfg.sprite.url, cfg.sprite.height, cfg.sprite.hand ?? [0.1, 0.35], cfg.sprite.palm ?? [0.9, 0.4])
+    if (cfg.sprite) return this.initSprite(cfg.sprite.url, !!cfg.sprite.poses, cfg.sprite.height, cfg.sprite.hand ?? [0.1, 0.35], cfg.sprite.palm ?? [0.9, 0.4])
     const gltf = await load(cfg.url)
     const model = cloneSkinned(gltf.scene)
     model.scale.setScalar(cfg.scale)
+    if (cfg.height) {
+      // co giãn cho cao đúng bằng nhân vật 2D
+      // tính khung bao theo tư thế xương thật (mô hình có xương cần cập nhật trước khi đo)
+      model.updateMatrixWorld(true)
+      model.traverse((o) => {
+        const sk = o as THREE.SkinnedMesh
+        if (sk.isSkinnedMesh) { sk.skeleton.update(); sk.computeBoundingBox() }
+      })
+      const box = new THREE.Box3().setFromObject(model)
+      const h = box.max.y - box.min.y
+      if (h > 0) model.scale.setScalar((cfg.scale * cfg.height) / h)
+    }
     if (cfg.turn) model.rotation.y = THREE.MathUtils.degToRad(cfg.turn)
     model.traverse((o) => {
       const mesh = o as THREE.Mesh
@@ -170,8 +181,13 @@ class Fighter3D {
     this.play('idle')
   }
 
-  private async initSprite(url: string, height: number, hand: [number, number], palm: [number, number]) {
-    const tex = await loadTex(url)
+  private async initSprite(url: string, hasPoses: boolean, height: number, hand: [number, number], palm: [number, number]) {
+    let poses: Record<Pose, THREE.Texture> | undefined
+    if (hasPoses) {
+      const list = await Promise.all(POSES.map((p) => loadTex(`${url}-${p}.webp`)))
+      poses = Object.fromEntries(POSES.map((p, i) => [p, list[i]])) as Record<Pose, THREE.Texture>
+    }
+    const tex = poses ? poses.idle : await loadTex(url)
     const img = tex.image as { width: number; height: number }
     const w = (height * img.width) / img.height
     const geo = new THREE.PlaneGeometry(w, height)
@@ -191,7 +207,7 @@ class Fighter3D {
     rig.rotation.y = -this.root.rotation.y // luôn nhìn thẳng ra người xem
     rig.add(shadow, body)
     this.root.add(rig)
-    this.sprite = { rig, body, plane, mat, shadow, height, hand: new THREE.Vector3((hand[0] - 0.5) * w, (1 - hand[1]) * height, 0.05), palm: new THREE.Vector3((palm[0] - 0.5) * w, (1 - palm[1]) * height, 0.05) }
+    this.sprite = { rig, body, plane, mat, shadow, height, hand: new THREE.Vector3((hand[0] - 0.5) * w, (1 - hand[1]) * height, 0.05), palm: new THREE.Vector3((palm[0] - 0.5) * w, (1 - palm[1]) * height, 0.05), poses }
     this.play('idle')
   }
 
@@ -233,6 +249,19 @@ class Fighter3D {
     this.current = next
   }
 
+  private poseFor(move: Move, t: number, impact: number, dur: number): Pose {
+    switch (move) {
+      case 'attack': case 'special': {
+        const release = Math.max(0.12, impact - (this.cfg?.projectile ? 0.3 : 0.12))
+        return t < release ? 'charge' : t < dur - 0.18 ? 'attack' : 'idle'
+      }
+      case 'hit': return t < 0.45 ? 'hit' : 'idle'
+      case 'death': return 'hit'
+      case 'victory': return 'victory'
+      default: return 'idle'
+    }
+  }
+
   private updateSprite(dt: number) {
     const sp = this.sprite!
     this.sT += dt
@@ -242,8 +271,14 @@ class Fighter3D {
     const impact = (this.cfg?.impactMs?.[this.sMove === 'special' ? 'special' : 'attack'] ?? 330) / 1000
     const pose = spritePose(this.sMove, this.sMove === 'death' ? Math.min(this.sT, dur) : this.sT, this.cfg?.lunge ?? 1, impact)
     const dir = this.side === 'me' ? 1 : -1
-    // ảnh 2D dang tay rộng: đứng lùi vào giữa một chút để không bị cắt mép trên điện thoại
-    const IN = 0.3
+    if (sp.poses) {
+      // đổi ảnh tư thế theo động tác; ảnh đã có dáng nên nghiêng người nhẹ hơn
+      const want = this.poseFor(this.sMove, this.sT, impact, dur)
+      if (sp.mat.map !== sp.poses[want]) { sp.mat.map = sp.poses[want]; sp.mat.needsUpdate = true }
+      pose.lean *= this.sMove === 'death' ? 1 : 0.45
+    }
+    // ảnh dang tay chữ T (hiệp sĩ) thì đứng lùi vào giữa một chút để không bị cắt mép trên điện thoại
+    const IN = sp.poses ? 0 : 0.25
     sp.body.position.set(dir * (pose.dx + IN), pose.dy, 0)
     sp.body.rotation.z = -dir * pose.lean
     sp.body.scale.set(pose.sx, pose.sy, 1)
@@ -297,7 +332,7 @@ export class ArenaScene {
     host.appendChild(this.renderer.domElement)
     this.buildWorld()
     this.vfx = new Vfx(this.scene, this.camera)
-    this.fighters = { me: new Fighter3D('me', -1.4), bot: new Fighter3D('bot', 1.4) }
+    this.fighters = { me: new Fighter3D('me', -1.75), bot: new Fighter3D('bot', 1.75) }
     this.scene.add(this.fighters.me.root, this.fighters.bot.root)
     this.shieldMesh = { me: this.makeShield(), bot: this.makeShield() }
     this.fighters.me.root.add(this.shieldMesh.me)
@@ -381,7 +416,7 @@ export class ArenaScene {
     }
   }
 
-  async setHeroes(me: HeroId, bot: HeroId) {
+  async setHeroes(me: Skin, bot: Skin) {
     await Promise.all([this.fighters.me.init(me), this.fighters.bot.init(bot)])
     this.vfx.warm(this.renderer)
   }
@@ -410,6 +445,15 @@ export class ArenaScene {
         setTimeout(() => {
           fx.pop(me.palm(), color, 0.3, 1.1, 0.2)
           fx.orb(me.palm(), () => foe.chest(), color, fly, 0.55, () => land(1))
+        }, impact - fly)
+      } else if (me.cfg?.beast) {
+        // chưởng hiện hình rồng / phượng hoàng
+        const fly = 650
+        fx.charge(() => me.palm(), color, impact - fly, true)
+        fx.charge(() => me.hand(), color, impact - fly)
+        setTimeout(() => {
+          fx.flash(0.12); fx.shake(0.03)
+          fx.beast(me.cfg!.beast!, me.palm(), () => foe.chest(), color, fly, () => { land(1.9); fx.ring(new THREE.Vector3(foe.root.position.x, 0.03, foe.root.position.z), color, 2.8, 0.6, true) })
         }, impact - fly)
       } else {
         fx.charge(() => me.palm(), color, impact - 80, true)
@@ -442,7 +486,7 @@ export class ArenaScene {
     this.renderer.domElement.style.height = '100%'
     this.camera.aspect = w / h
     // màn hẹp thì lùi máy quay để thấy đủ hai nhân vật
-    this.camera.position.z = w / h < 1.4 ? 6.0 : 5.4
+    this.camera.position.z = w / h < 1.4 ? 7.0 : 6.2
     this.camera.updateProjectionMatrix()
   }
 

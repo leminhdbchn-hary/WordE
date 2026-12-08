@@ -26,7 +26,7 @@ export interface Hero {
 
 export const HEROES: Hero[] = [
   { id: 'knight', name: 'Hiệp sĩ Lá Chắn', passive: 'Nhận ít hơn 15% sát thương', special: 'Giơ khiên: chặn trọn đòn kế tiếp', color: '#7FB2FF' },
-  { id: 'axe', name: 'Chiến binh Rìu', passive: 'Gây thêm 15% sát thương', special: 'Bổ rìu: một đòn 25 sát thương', color: '#FF8A65' },
+  { id: 'axe', name: 'Sát thủ Áo Choàng', passive: 'Gây thêm 15% sát thương', special: 'Đâm xuyên: một đòn 25 sát thương', color: '#FF8A65' },
   { id: 'ninja', name: 'Phù thủy Tím', passive: 'Mốc "nhanh" nới lên 4 giây', special: 'Song phép: 2 đòn, mỗi đòn 10', color: '#C79BFF' },
   { id: 'mage', name: 'Pháp sư Tinh Tú', passive: 'Hồi 2 máu mỗi câu đúng', special: 'Tiên tri: bỏ 2 đáp án sai trong 2 câu, gây 10 sát thương', color: '#5FD4B0' },
 ]
