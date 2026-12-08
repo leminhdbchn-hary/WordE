@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
-import type { HeroId, Level } from './game/types'
+import type { Course, HeroId, Level } from './game/types'
 import { QUESTIONS_PER_MATCH, heroById } from './game/rules'
-import { makeMatch } from './game/questions'
+import { makeCourseMatch } from './game/questions'
 import { canSpeak } from './speech'
 import { NetSession, cleanCode } from './net'
 import type { Msg } from './net'
@@ -14,8 +14,8 @@ export function inviteCode() {
   return cleanCode(new URLSearchParams(location.search).get('room') ?? '')
 }
 
-export function FriendScreen({ level, hero, onBack, onStart }: {
-  level: Level; hero: HeroId; onBack: () => void; onStart: (p: PvpSetup, level: Level) => void
+export function FriendScreen({ course, level, hero, onBack, onStart }: {
+  course: Course; level: Level; hero: HeroId; onBack: () => void; onStart: (p: PvpSetup, level: Level) => void
 }) {
   const invited = inviteCode()
   const [tab, setTab] = useState<'host' | 'join'>(invited ? 'join' : 'host')
@@ -48,7 +48,7 @@ export function FriendScreen({ level, hero, onBack, onStart }: {
         const off = s.on((m: Msg) => {
           if (m.t !== 'hello') return
           off()
-          const questions = makeMatch(level, QUESTIONS_PER_MATCH, canSpeak())
+          const questions = makeCourseMatch(course, level, QUESTIONS_PER_MATCH, canSpeak())
           s.send({ t: 'start', level, questions, hostHero: hero, hostName })
           started.current = true
           onStart({ net: s, questions, oppHero: m.hero, oppName: m.name }, level)
@@ -124,6 +124,7 @@ export function FriendScreen({ level, hero, onBack, onStart }: {
 export function RematchPanel({ pvp, level, hero, onStart }: {
   pvp: PvpSetup; level: Level; hero: HeroId; onStart: (p: PvpSetup, level: Level) => void
 }) {
+  const course = pvp.questions[0]?.kind === 'workplace' ? 'workplace' : 'general'
   const net = pvp.net
   const [me, setMe] = useState(false)
   const [them, setThem] = useState(false)
@@ -134,7 +135,7 @@ export function RematchPanel({ pvp, level, hero, onStart }: {
   useEffect(() => {
     const tryStart = () => {
       if (net.role !== 'host' || !meRef.current || !themRef.current) return
-      const questions = makeMatch(level, QUESTIONS_PER_MATCH, canSpeak())
+      const questions = makeCourseMatch(course, level, QUESTIONS_PER_MATCH, canSpeak())
       net.send({ t: 'start', level, questions, hostHero: hero, hostName: localStorage.getItem(NAME_KEY) || 'Người chơi' })
       onStart({ ...pvp, questions }, level)
     }
@@ -146,7 +147,7 @@ export function RematchPanel({ pvp, level, hero, onStart }: {
     const offClose = net.onClose(() => setGone(true))
     startRef.current = tryStart
     return () => { off(); offClose() }
-  }, [net, level, hero, pvp, onStart])
+  }, [net, level, hero, pvp, onStart, course])
 
   const want = () => {
     meRef.current = true

@@ -79,3 +79,21 @@ test('cân bằng: mô phỏng 2000 trận người chơi 75% đúng, trả lờ
     console.log(`máy ${BOTS[lvl].name}: thắng ${(wins / 20).toFixed(0)}%, trận dài TB ${(qSum / 2000).toFixed(1)} câu`)
   }
 })
+
+test('mỗi cấp công sở có 20 tình huống, mỗi trận lấy đều từ năm chủ đề', async () => {
+  const { makeCourseMatch } = await import('../src/game/questions')
+  for (const level of ['A1', 'A2', 'B1', 'B2', 'C1'] as const) {
+    const bank = makeCourseMatch('workplace', level, 20, false)
+    assert.equal(new Set(bank.map(q => q.prompt)).size, 20)
+    const questions = makeCourseMatch('workplace', level, 15, false)
+    const topics = new Map<string, number>()
+    for (const q of questions) {
+      assert.equal(q.kind, 'workplace')
+      assert.equal(q.word.level, level)
+      assert.equal(new Set(q.options).size, 4)
+      assert.ok(q.word.vi && q.options.includes(q.answer))
+      topics.set(q.word.topic, (topics.get(q.word.topic) ?? 0) + 1)
+    }
+    assert.deepEqual([...topics.values()], [3, 3, 3, 3, 3])
+  }
+})

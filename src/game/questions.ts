@@ -1,4 +1,6 @@
 import type { Level, Question, QuestionKind, Word } from './types'
+import type { Course } from './types'
+import { workplace } from './workplace'
 import { WORDS } from './words'
 
 const LV: Record<Level, number> = { A1: 1, A2: 2, B1: 3, B2: 4, C1: 5 }
@@ -81,4 +83,17 @@ export function makeMatch(level: Level, count: number, canSpeak = false, rnd = M
   }
   const pick = [...chosen.filter((w) => w.level === level).slice(0, count - nLower), ...chosen.filter((w) => w.level !== level).slice(0, nLower)]
   return shuffle(pick, rnd).map((w) => makeQuestion(w, pickKind(w, canSpeak, rnd), rnd))
+}
+
+export function makeCourseMatch(course: Course, level: Level, count: number, audio: boolean, rnd = Math.random): Question[] {
+  if (course === 'general') return makeMatch(level, count, audio, rnd)
+  const groups = workplace[level].map(({ topic, lines }) =>
+    shuffle(lines, rnd).map(([prompt, answer, vi]): Question => ({
+      kind: 'workplace', prompt, answer, options: shuffle(lines.map(line => line[1]), rnd),
+      word: { word: answer, vi, topic, level },
+    }))
+  )
+  // Sample evenly across situations before shuffling their order in the match.
+  const rounds = groups[0].flatMap((_, i) => shuffle(groups.map(group => group[i]), rnd))
+  return shuffle(rounds.slice(0, count), rnd)
 }

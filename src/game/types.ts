@@ -2,10 +2,11 @@ export type Level = 'A1' | 'A2' | 'B1' | 'B2' | 'C1'
 export type Pos = 'n' | 'v' | 'adj' | 'adv'
 export interface Word { word: string; pos: Pos; vi: string; level: Level; topic: string; example: string }
 
+export type Course = 'workplace' | 'general'
 export type QuestionKind = 'en-vi' | 'vi-en' | 'fill' | 'listen'
 export interface Question {
-  kind: QuestionKind
-  word: Word
+  kind: QuestionKind | 'workplace'
+  word: Pick<Word, 'word' | 'vi' | 'level' | 'topic'>
   prompt: string
   options: string[]
   answer: string

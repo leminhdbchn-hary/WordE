@@ -1,6 +1,6 @@
 import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import type { BotLevel, Fighter, HeroId, Level, Question } from './game/types'
-import { makeMatch, shuffle } from './game/questions'
+import type { BotLevel, Course, Fighter, HeroId, Level, Question } from './game/types'
+import { makeCourseMatch, shuffle } from './game/questions'
 import { QUESTIONS_PER_MATCH, REVEAL_MS, SECONDS_PER_QUESTION, heroById } from './game/rules'
 import { canSpeak, speak } from './speech'
 import { botAnswer, finalScore, newFighter, outcome, resolveRound, castSpecial } from './game/engine'
@@ -13,7 +13,7 @@ const Arena3D = lazy(() => import('./arena3d/Arena3D'))
 import type { ArenaHandle } from './arena3d/Arena3D'
 import { CHARACTERS, MONSTERS, type Skin } from './arena3d/characters'
 
-export interface Mistake { word: string; vi: string; picked: string | null }
+export interface Mistake { context?: string; word: string; vi: string; picked: string | null }
 export interface MatchSummary {
   outcome: Outcome; score: number; correct: number; asked: number; timeMs: number; bestCombo: number
   mistakes: Mistake[]; koAt: number | null; level: Level; bot: BotLevel
@@ -29,11 +29,11 @@ interface Fx { id: number; target: 'me' | 'bot'; text: string; kind: 'dmg' | 'in
 
 const QUESTION_HINT: Record<Question['kind'], string> = {
   'en-vi': 'Nghĩa của từ này là gì?', 'vi-en': 'Tiếng Anh của từ này là gì?',
-  fill: 'Chọn từ điền vào chỗ trống', listen: 'Nghe và chọn từ bạn nghe được',
+  workplace: 'Chọn câu phù hợp', fill: 'Chọn từ điền vào chỗ trống', listen: 'Nghe và chọn từ bạn nghe được',
 }
 
 const BOT_HEROES: HeroId[] = ['knight', 'axe', 'ninja', 'mage']
-const QUESTION_MS = SECONDS_PER_QUESTION * 1000
+
 
 function BattleSprite({ skin, action, won, lost, shield }: { skin: Skin; action: string; won: boolean; lost: boolean; shield: boolean }) {
   const sprite = CHARACTERS[skin].sprite
@@ -55,10 +55,12 @@ function SpeakerIcon({ muted = false }: { muted?: boolean }) {
   </svg>
 }
 
-export default function Battle({ level, hero, botLevel, pvp, onDone, onQuit }: {
-  level: Level; hero: HeroId; botLevel: BotLevel; pvp?: PvpSetup; onDone: (s: MatchSummary) => void; onQuit: () => void
+export default function Battle({ course, level, hero, botLevel, pvp, onDone, onQuit }: {
+  course: Course; level: Level; hero: HeroId; botLevel: BotLevel; pvp?: PvpSetup; onDone: (s: MatchSummary) => void; onQuit: () => void
 }) {
-  const questions = useMemo<Question[]>(() => pvp?.questions ?? makeMatch(level, QUESTIONS_PER_MATCH, canSpeak()), [level, pvp])
+  const questions = useMemo<Question[]>(() => pvp?.questions ?? makeCourseMatch(course, level, QUESTIONS_PER_MATCH, canSpeak()), [course, level, pvp])
+  const isOffice = questions[0]?.kind === 'workplace'
+  const questionMs = (isOffice ? 30 : SECONDS_PER_QUESTION) * 1000
   const botHero = useMemo(() => pvp?.oppHero ?? BOT_HEROES[Math.floor(Math.random() * 4)], [pvp])
   // đấu với máy: đối thủ mang hình quái vật
   const botSkin = useMemo<Skin>(() => (pvp ? botHero : MONSTERS[Math.floor(Math.random() * MONSTERS.length)]), [pvp, botHero])
@@ -71,7 +73,7 @@ export default function Battle({ level, hero, botLevel, pvp, onDone, onQuit }: {
   const [idx, setIdx] = useState(0)
   const [phase, setPhase] = useState<Phase>('countdown')
   const [count, setCount] = useState(3)
-  const [leftMs, setLeftMs] = useState(QUESTION_MS)
+  const [leftMs, setLeftMs] = useState(questionMs)
   const [picked, setPicked] = useState<string | null>(null)
   const [botPick, setBotPick] = useState<string | null>(null)
   const [autoRead, setAutoRead] = useState(true)
@@ -154,7 +156,7 @@ export default function Battle({ level, hero, botLevel, pvp, onDone, onQuit }: {
   useEffect(() => {
     if (phase !== 'question') return
     startRef.current = performance.now()
-    setLeftMs(QUESTION_MS)
+    setLeftMs(questionMs)
     setPicked(null)
     setBotPick(null)
     const { me, bot } = stateRef.current
@@ -171,7 +173,7 @@ export default function Battle({ level, hero, botLevel, pvp, onDone, onQuit }: {
         clearTimeout(graceTimer.current)
         graceTimer.current = window.setTimeout(() => {
           if (!oppAns.current) { oppAns.current = { opt: null, timeMs: null }; hostResolveRef.current() }
-        }, QUESTION_MS + 3000)
+        }, questionMs + 3000)
       }
       return
     }
@@ -196,8 +198,8 @@ export default function Battle({ level, hero, botLevel, pvp, onDone, onQuit }: {
     clearTimeout(graceTimer.current)
     const { me, bot } = stateRef.current
     const r = resolveRound(me, bot,
-      { correct: mine.opt === qq.answer, timeMs: mine.timeMs },
-      { correct: theirs.opt === qq.answer, timeMs: theirs.timeMs })
+      { correct: mine.opt === qq.answer, timeMs: mine.timeMs ?? questionMs },
+      { correct: theirs.opt === qq.answer, timeMs: theirs.timeMs ?? questionMs })
     const meNext = { ...r.me, prophecyLeft: Math.max(0, r.me.prophecyLeft - (me.prophecyLeft > 0 ? 1 : 0)) }
     const botNext = { ...r.bot, prophecyLeft: Math.max(0, r.bot.prophecyLeft - (bot.prophecyLeft > 0 ? 1 : 0)) }
     net.send({ t: 'r', idx: i, host: meNext, guest: botNext, events: r.events, hostPick: mine.opt, guestPick: theirs.opt })
@@ -212,7 +214,7 @@ export default function Battle({ level, hero, botLevel, pvp, onDone, onQuit }: {
     setPicked(myOpt)
     setBotPick(oppOpt)
     setFighters({ me: meNext, bot: botNext })
-    if (myOpt !== qq.answer) mistakes.current.push({ word: qq.word.word, vi: qq.word.vi, picked: myOpt })
+    if (myOpt !== qq.answer) mistakes.current.push({ context: qq.kind === 'workplace' ? qq.prompt : undefined, word: qq.word.word, vi: qq.word.vi, picked: myOpt })
     setRoundDamage(events.reduce((sum, hit) => sum + (hit.by === 'me' && !hit.blocked ? hit.amount : 0), 0))
     showEvents(events)
     setPhase('reveal')
@@ -228,7 +230,7 @@ export default function Battle({ level, hero, botLevel, pvp, onDone, onQuit }: {
 
   const resolve = useCallback((opt: string | null) => {
     if (phase !== 'question' || ended.current) return
-    const t = Math.min(QUESTION_MS, Math.round(performance.now() - startRef.current))
+    const t = Math.min(questionMs, Math.round(performance.now() - startRef.current))
     if (net) {
       const a = { opt, timeMs: opt === null ? null : t }
       setPicked(opt)
@@ -237,7 +239,7 @@ export default function Battle({ level, hero, botLevel, pvp, onDone, onQuit }: {
       else net.send({ t: 'a', idx, ...a })
       return
     }
-    const myA = { correct: opt === q.answer, timeMs: opt === null ? null : t }
+    const myA = { correct: opt === q.answer, timeMs: opt === null ? questionMs : t }
     const b = botRef.current
     const wrong = q.options.filter((o) => o !== q.answer)
     setPicked(opt)
@@ -246,7 +248,7 @@ export default function Battle({ level, hero, botLevel, pvp, onDone, onQuit }: {
     const r = resolveRound(me, bot, myA, { correct: b.correct, timeMs: b.timeMs })
     const meNext = { ...r.me, prophecyLeft: Math.max(0, r.me.prophecyLeft - (me.prophecyLeft > 0 ? 1 : 0)) }
     setFighters({ me: meNext, bot: r.bot })
-    if (!myA.correct) mistakes.current.push({ word: q.word.word, vi: q.word.vi, picked: opt })
+    if (!myA.correct) mistakes.current.push({ context: isOffice ? q.prompt : undefined, word: q.word.word, vi: q.word.vi, picked: opt })
     setRoundDamage(r.events.reduce((sum, hit) => sum + (hit.by === 'me' && !hit.blocked ? hit.amount : 0), 0))
     showEvents(r.events)
     setPhase('reveal')
@@ -255,7 +257,7 @@ export default function Battle({ level, hero, botLevel, pvp, onDone, onQuit }: {
       if (meNext.hp <= 0 || r.bot.hp <= 0 || asked >= questions.length) finishMatch(meNext, r.bot, asked)
       else { setIdx(asked); setPhase('question') }
     }, REVEAL_MS + r.events.length * 250)
-  }, [phase, q, idx, questions.length, showEvents, finishMatch, net, isHost])
+  }, [phase, q, idx, questions.length, questionMs, isOffice, showEvents, finishMatch, net, isHost])
 
   // nhận tin nhắn từ máy đối thủ
   useEffect(() => {
@@ -321,12 +323,12 @@ export default function Battle({ level, hero, botLevel, pvp, onDone, onQuit }: {
   useEffect(() => {
     if (phase !== 'question') return
     const iv = setInterval(() => {
-      const left = QUESTION_MS - (performance.now() - startRef.current)
+      const left = questionMs - (performance.now() - startRef.current)
       setLeftMs(Math.max(0, left))
       if (left <= 0) resolve(null)
     }, 100)
     return () => clearInterval(iv)
-  }, [phase, resolve])
+  }, [phase, resolve, questionMs])
 
   const special = () => {
     if (phase !== 'question') return
@@ -372,7 +374,7 @@ export default function Battle({ level, hero, botLevel, pvp, onDone, onQuit }: {
   )
 
   return (
-    <div className="screen battle">
+    <div className={'screen battle' + (isOffice ? ' workplace-battle' : '')}>
       <div className="battle-stage">
       <header className="duel-header">
         <BackButton onClick={() => { net?.close(); onQuit() }} />
@@ -403,13 +405,13 @@ export default function Battle({ level, hero, botLevel, pvp, onDone, onQuit }: {
       <div className="battle-panel">
       {phase !== 'countdown' && phase !== 'wait' && <>
         <div className="question">
-          <small>{QUESTION_HINT[q.kind]}</small>
+          <small>{isOffice ? q.word.topic + ' · ' : ''}{QUESTION_HINT[q.kind]}</small>
           {q.kind === 'listen'
             ? <button type="button" className="speak-big" onClick={() => speak(q.word.word)} aria-label="Nghe lại">
                 <svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M11 5 6 9H2v6h4l5 4z" /><path d="M15.5 8.5a5 5 0 0 1 0 7M19 5a10 10 0 0 1 0 14" /></svg>
                 <span>Nghe lại</span>
               </button>
-            : <b className={q.kind === 'fill' ? 'sentence' : ''}>{q.prompt}</b>}
+            : <b className={q.kind === 'fill' || isOffice ? 'sentence' : ''}>{q.prompt}</b>}
           {q.kind === 'en-vi' && canSpeak() && <button type="button" className="word-audio" aria-label="Nghe phát âm" onClick={() => speak(q.word.word)}><SpeakerIcon /></button>}
           {phase === 'reveal' && q.kind !== 'en-vi' && q.kind !== 'vi-en' && <em className="meaning">{q.word.word} = {q.word.vi}</em>}
         </div>

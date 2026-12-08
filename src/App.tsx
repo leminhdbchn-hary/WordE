@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import type { BotLevel, HeroId, Level } from './game/types'
+import type { BotLevel, Course, HeroId, Level } from './game/types'
 import { LevelScreen, HeroScreen, ResultScreen } from './screens'
 import Battle from './Battle'
 import type { MatchSummary, PvpSetup } from './Battle'
@@ -12,6 +12,7 @@ export default function App() {
   const [invite, setInvite] = useState(inviteCode())
   const [screen, setScreen] = useState<Screen>(invite ? 'hero' : 'level')
   const [level, setLevel] = useState<Level>('A1')
+  const [course, setCourse] = useState<Course>('workplace')
   const [hero, setHero] = useState<HeroId>('knight')
   const [bot, setBot] = useState<BotLevel>('mid')
   const [summary, setSummary] = useState<MatchSummary | null>(null)
@@ -28,16 +29,16 @@ export default function App() {
   return (
     <main className={`app ${screen === 'battle' ? 'app-battle' : ''}`}>
       <div className="backdrop" aria-hidden="true" style={{ backgroundImage: `url(${import.meta.env.BASE_URL}fx/arena-bg.webp)` }} />
-      {screen === 'level' && <LevelScreen initial={level} onNext={(l) => { setLevel(l); setScreen('hero') }} />}
+      {screen === 'level' && <LevelScreen course={course} onCourse={setCourse} initial={level} onNext={(l) => { setLevel(l); setScreen('hero') }} />}
       {screen === 'hero' && <HeroScreen level={level} initialHero={hero} initialBot={bot} invite={invite || undefined}
         onBack={() => { clearInvite(); setScreen('level') }}
         onStart={(h, b) => { clearInvite(); setHero(h); setBot(b); setPvp(undefined); setMatchKey((k) => k + 1); setScreen('battle') }}
         onFriend={(h) => { setHero(h); setScreen('friend') }} />}
-      {screen === 'friend' && <FriendScreen level={level} hero={hero} onBack={() => setScreen('hero')}
+      {screen === 'friend' && <FriendScreen course={course} level={level} hero={hero} onBack={() => setScreen('hero')}
         onStart={(p, l) => { clearInvite(); setLevel(l); setPvp(p); setMatchKey((k) => k + 1); setScreen('battle') }} />}
-      {screen === 'battle' && <Battle key={matchKey} level={level} hero={hero} botLevel={bot} pvp={pvp}
+      {screen === 'battle' && <Battle course={course} key={matchKey} level={level} hero={hero} botLevel={bot} pvp={pvp}
         onQuit={() => { endPvp(); setScreen('hero') }} onDone={(s) => { if (s.leftEarly) endPvp(true); setSummary(s); setScreen('result') }} />}
-      {screen === 'result' && summary && <ResultScreen s={summary}
+      {screen === 'result' && summary && <ResultScreen hero={hero} s={summary}
         rematch={pvp && !pvp.net.closed ? <RematchPanel pvp={pvp} level={level} hero={hero}
           onStart={(p, l) => { setLevel(l); setPvp(p); setMatchKey((k) => k + 1); setScreen('battle') }} /> : undefined}
         onReplay={() => { if (summary.vs) { endPvp(); setScreen('friend') } else { setMatchKey((k) => k + 1); setScreen('battle') } }}

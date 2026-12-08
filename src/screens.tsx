@@ -1,12 +1,13 @@
 import { useEffect, useState } from 'react'
 import type { ReactNode } from 'react'
-import type { BotLevel, HeroId, Level } from './game/types'
+import type { BotLevel, Course, HeroId, Level } from './game/types'
 import { BOTS, HEROES, LEVELS } from './game/rules'
 import { BackButton } from './components'
 import type { MatchSummary } from './Battle'
+import { CHARACTERS } from './arena3d/characters'
 import { canSpeak, speak } from './speech'
 
-export function LevelScreen({ initial, onNext }: { initial: Level; onNext: (l: Level) => void }) {
+export function LevelScreen({ course, onCourse, initial, onNext }: { course: Course; onCourse: (c: Course) => void; initial: Level; onNext: (l: Level) => void }) {
   const [picked, setPicked] = useState<Level>(initial)
   return (
     <main className="screen entry-screen">
@@ -18,6 +19,12 @@ export function LevelScreen({ initial, onNext }: { initial: Level; onNext: (l: L
         </div>
       </header>
       <section className="entry-menu" aria-labelledby="entry-level-title">
+        <label className="course-select">Nội dung học
+          <select value={course} onChange={e => onCourse(e.target.value as Course)}>
+            <option value="workplace">Giao tiếp công sở</option>
+            <option value="general">Từ vựng tổng hợp</option>
+          </select>
+        </label>
         <h2 id="entry-level-title">Chọn trình độ</h2>
         <div className="entry-options">
           {LEVELS.map((l) => (
@@ -83,24 +90,25 @@ export function HeroScreen({ level, initialHero, initialBot, invite, onBack, onS
   )
 }
 
-export function ResultScreen({ s, onReplay, onHome, rematch }: { s: MatchSummary; onReplay: () => void; onHome: () => void; rematch?: ReactNode }) {
+export function ResultScreen({ hero, s, onReplay, onHome, rematch }: { hero: HeroId; s: MatchSummary; onReplay: () => void; onHome: () => void; rematch?: ReactNode }) {
   const title = s.outcome === 'win' ? 'Chiến thắng!' : s.outcome === 'lose' ? 'Thua rồi' : 'Hòa'
+  const pose = s.outcome === 'win' ? 'victory' : s.outcome === 'lose' ? 'defeat' : 'idle'
   const foe = s.vs ?? `máy (${BOTS[s.bot].name})`
   const ended = s.leftEarly ? `${s.vs} đã thoát trận` : s.koAt ? `${s.outcome === 'win' ? 'Hạ' : 'Bị hạ bởi'} ${foe} ở câu ${s.koAt}` : `Hết ${s.asked} câu · đấu với ${foe}`
   return (
-    <div className="screen">
-      <div className="brand">
-        <h1 className={s.outcome === 'win' ? 'gold' : ''}>{title}</h1>
-        <p className="muted">{ended} · Trình độ {s.level}</p>
-      </div>
+    <div className="screen match-results" data-outcome={s.outcome}>
+      <header className="results-cover" style={{ backgroundImage: `linear-gradient(90deg,#10192cef,#10192c44),url(${import.meta.env.BASE_URL}fx/arena-bg.webp)` }}>
+        <div><small>Trình độ {s.level}</small><h1>{title}</h1><p>{ended}</p></div>
+        <img src={import.meta.env.BASE_URL + CHARACTERS[hero].sprite!.url + '-' + pose + '.webp'} alt="" />
+      </header>
       <div className="grid2">
         <div className="stat"><small>Điểm</small><b>{s.score.toLocaleString('vi-VN')}</b></div>
         <div className="stat"><small>Câu đúng</small><b>{s.correct}/{s.asked}</b></div>
         <div className="stat"><small>Thời gian</small><b>{Math.round(s.timeMs / 1000)} giây</b></div>
         <div className="stat"><small>Combo dài nhất</small><b>×{s.bestCombo}</b></div>
       </div>
-      {s.mistakes.length > 0 && <>
-        <p className="label">Ôn lại câu sai</p>
+      {s.mistakes.length > 0 && <details className="results-review">
+        <summary>Ôn lại câu sai ({s.mistakes.length})</summary>
         <div className="stack review">
           {s.mistakes.map((m, i) => (
             <div key={i} className="mistake">
@@ -108,13 +116,14 @@ export function ResultScreen({ s, onReplay, onHome, rematch }: { s: MatchSummary
                 <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M11 5 6 9H2v6h4l5 4z" /><path d="M15.5 8.5a5 5 0 0 1 0 7M19 5a10 10 0 0 1 0 14" /></svg>
               </button>}
               <div className="mistake-text">
+                {m.context && <small>{m.context}</small>}
                 <b>{m.word}</b>
                 <span>{m.vi}{m.picked ? ` · bạn chọn "${m.picked}"` : ' · hết giờ'}</span>
               </div>
             </div>
           ))}
         </div>
-      </>}
+      </details>}
       <div className="stack push">
         {rematch ?? <button type="button" className="primary" onClick={onReplay}>{s.vs ? 'Tạo phòng mới' : 'Đấu lại'}</button>}
         <button type="button" className="secondary" onClick={onHome}>Đổi trình độ</button>
