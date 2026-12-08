@@ -40,6 +40,20 @@ function speakSynth(text: string, rate: number) {
   } catch { /* trình duyệt chặn thì bỏ qua */ }
 }
 
+/** Dừng mọi tiếng đang đọc */
+export function stopSpeaking() {
+  try { current?.pause() } catch { /* bỏ qua */ }
+  current = null
+  if (hasWebSpeech()) { try { window.speechSynthesis.cancel() } catch { /* bỏ qua */ } }
+}
+
+/** Câu tiếng Anh đầy đủ nên đọc khi hiện đáp án */
+export function revealText(q: { kind: string; answer: string; word: { word: string; example?: string } }): string {
+  if (q.kind === 'workplace') return q.answer
+  if (q.kind === 'fill' && q.word.example) return q.word.example
+  return q.word.word
+}
+
 export function speak(text: string, rate = 0.8) {
   const slug = audioSlug(text)
   try { current?.pause() } catch { /* bỏ qua */ }

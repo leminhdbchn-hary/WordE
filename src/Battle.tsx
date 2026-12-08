@@ -2,7 +2,7 @@ import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } fro
 import type { BotLevel, Course, Fighter, HeroId, Level, Question } from './game/types'
 import { makeCourseMatch, shuffle } from './game/questions'
 import { QUESTIONS_PER_MATCH, REVEAL_MS, SECONDS_PER_QUESTION, heroById } from './game/rules'
-import { canSpeak, speak } from './speech'
+import { canSpeak, revealText, speak, stopSpeaking } from './speech'
 import { botAnswer, finalScore, newFighter, outcome, resolveRound, castSpecial } from './game/engine'
 import type { HitEvent, Outcome } from './game/engine'
 import { Avatar, BackButton, HpBar } from './components'
@@ -151,6 +151,11 @@ export default function Battle({ course, level, hero, botLevel, pvp, onDone, onQ
     const t = setTimeout(() => setCount((c) => c - 1), 700)
     return () => clearTimeout(t)
   }, [phase, count])
+
+  // hiện đáp án: đọc từ/câu tiếng Anh đúng (câu nghe thì đã nghe rồi)
+  useEffect(() => {
+    if (phase === 'reveal' && autoReadRef.current && q && q.kind !== 'listen') speak(revealText(q))
+  }, [phase]) // eslint-disable-line react-hooks/exhaustive-deps
 
   // bắt đầu mỗi câu
   useEffect(() => {
@@ -379,10 +384,10 @@ export default function Battle({ course, level, hero, botLevel, pvp, onDone, onQ
       <header className="duel-header">
         <BackButton onClick={() => { net?.close(); onQuit() }} />
         <h1>Word Duel</h1>
-        {canSpeak() && <button type="button" className="icon-btn voice-toggle" aria-label="Tự động đọc câu nghe" aria-pressed={autoRead} onClick={() => {
+        {canSpeak() && <button type="button" className="icon-btn voice-toggle" aria-label="Tự động đọc tiếng Anh" aria-pressed={autoRead} onClick={() => {
           autoReadRef.current = !autoRead
           setAutoRead(!autoRead)
-          if (autoRead) window.speechSynthesis.cancel()
+          if (autoRead) stopSpeaking()
           else if (q.kind === 'listen' && phase === 'question') speak(q.word.word)
         }}><SpeakerIcon muted={!autoRead} /></button>}
       </header>
@@ -414,6 +419,7 @@ export default function Battle({ course, level, hero, botLevel, pvp, onDone, onQ
             : <b className={q.kind === 'fill' || isOffice ? 'sentence' : ''}>{q.prompt}</b>}
           {q.kind === 'en-vi' && canSpeak() && <button type="button" className="word-audio" aria-label="Nghe phát âm" onClick={() => speak(q.word.word)}><SpeakerIcon /></button>}
           {phase === 'reveal' && q.kind !== 'en-vi' && q.kind !== 'vi-en' && <em className="meaning">{q.word.word} = {q.word.vi}</em>}
+          {phase === 'reveal' && q.kind !== 'en-vi' && canSpeak() && <button type="button" className="word-audio" aria-label="Nghe câu tiếng Anh" onClick={() => speak(revealText(q))}><SpeakerIcon /></button>}
         </div>
         <div className="grid2 answers">
           {q.options.map((o) => (
