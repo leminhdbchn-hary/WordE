@@ -387,9 +387,9 @@ export default function Battle({ course, level, hero, botLevel, pvp, onDone, onQ
         }}><SpeakerIcon muted={!autoRead} /></button>}
       </header>
       <div className="duel-hud">
-        <HpBar label="Bạn" hp={me.hp} color="#55d990" />
+        <HpBar skin={me.hero} label="Bạn" hp={me.hp} color="#55d990" />
         <span className="duel-clock" aria-label="Thời gian">{timerText}</span>
-        <HpBar label={opponent} hp={bot.hp} color="#55d990" right />
+        <HpBar skin={botSkin} label={opponent} hp={bot.hp} color="#55d990" right />
       </div>
       <Suspense fallback={arena2D}>
         <Arena3D ref={arena} me={me.hero} bot={botSkin} fallback={arena2D}>

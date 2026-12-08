@@ -97,7 +97,7 @@ export function ResultScreen({ hero, s, onReplay, onHome, rematch }: { hero: Her
   const ended = s.leftEarly ? `${s.vs} đã thoát trận` : s.koAt ? `${s.outcome === 'win' ? 'Hạ' : 'Bị hạ bởi'} ${foe} ở câu ${s.koAt}` : `Hết ${s.asked} câu · đấu với ${foe}`
   return (
     <div className="screen match-results" data-outcome={s.outcome}>
-      <header className="results-cover" style={{ backgroundImage: `linear-gradient(90deg,#10192cef,#10192c44),url(${import.meta.env.BASE_URL}fx/arena-bg.webp)` }}>
+      <header className="results-cover" style={{ backgroundImage: `linear-gradient(90deg,#10192cef,#10192c44),url(${import.meta.env.BASE_URL}fx/${s.outcome === 'win' ? 'podium' : 'arena-bg'}.webp)` }}>
         <div><small>Trình độ {s.level}</small><h1>{title}</h1><p>{ended}</p></div>
         <img src={import.meta.env.BASE_URL + CHARACTERS[hero].sprite!.url + '-' + pose + '.webp'} alt="" />
       </header>

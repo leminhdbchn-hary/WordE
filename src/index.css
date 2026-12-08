@@ -316,3 +316,21 @@ h1 { margin: 0; font-size: 36px; font-weight: 800; }
 .results-review summary { cursor:pointer; font-weight:600; padding:12px; color:#ffe1aa; }
 .results-review { border:1px solid #405068; border-radius:12px; }
 .results-review .review { padding:0 10px 10px; }
+
+.app > .friend-lobby { min-height:0; margin:auto; padding:clamp(16px,4vw,28px); background:linear-gradient(155deg,#243449,#101a2a 67%); gap:12px; min-width:0; }
+.friend-lobby .topbar h1 { font:700 clamp(24px,4vw,32px) Georgia,serif; color:#ffefcd; }
+.lobby-scene { position:relative; margin:0; border:1px solid #897450; border-radius:14px; aspect-ratio:2.55; background-size:100% 100%; overflow:hidden; }
+.lobby-scene img { position:absolute; width:38%; left:6%; height:74%; bottom:23%; object-fit:contain; object-position:center bottom; }
+.lobby-scene figcaption { position:absolute; bottom:2%; left:2%; width:46%; text-align:center; font:bold clamp(11px,2.6vw,15px) Georgia,serif; color:#ffe4aa; text-shadow:0 1px 4px #000; }
+.lobby-name { display:grid; gap:5px; font-size:13px; color:#d8dce6; }
+.friend-lobby .room-box { border:1px solid #b09962; background:linear-gradient(130deg,#2e3543,#17263a); }
+.friend-lobby .room-code { font-size:clamp(35px,9vw,55px); font-family:ui-monospace,monospace; letter-spacing:.12em; color:#ffdf94; }
+.match-results[data-outcome=win] .results-cover { background-size:100% 100%; }
+.match-results[data-outcome=win] .results-cover img { right:0; width:48%; bottom:26%; height:72%; }
+.duel-hud .hp-portrait { flex-direction:row; align-items:center; gap:5px; padding:5px; border-color:#79b6e4; }
+.duel-hud .hp-opponent { flex-direction:row-reverse; border-color:#cc996b; }
+.hp-face { width:clamp(22px,6vw,38px); aspect-ratio:1; border-radius:50%; background:#2c4360; border:1px solid #86bce4; }
+.hp-opponent .hp-face { border-color:#ddac78; }
+.hp-details { flex:1; min-width:0; }
+.hp-details .hp-row { gap:2px; margin-bottom:3px; }
+.hp-details .hp-row span:last-child { flex:none; }

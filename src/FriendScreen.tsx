@@ -6,7 +6,8 @@ import { canSpeak } from './speech'
 import { NetSession, cleanCode, preloadNet } from './net'
 import type { Msg } from './net'
 import type { PvpSetup } from './Battle'
-import { Avatar, BackButton } from './components'
+import { CHARACTERS } from './arena3d/characters'
+import { BackButton } from './components'
 
 const NAME_KEY = 'wordduel-name'
 
@@ -84,13 +85,15 @@ export function FriendScreen({ course, level, hero, onBack, onStart }: {
   }
 
   return (
-    <div className="screen">
+    <div className="screen friend-lobby">
       <div className="topbar"><BackButton onClick={() => { reset(); onBack() }} /><h1 className="h2">Đấu với bạn</h1><span className="chip">{level}</span></div>
-      <div className="row-between">
-        <Avatar hero={hero} size={56} />
-        <input className="text-input" placeholder="Tên của bạn" maxLength={16} value={name} onChange={(e) => setName(e.target.value)} aria-label="Tên của bạn" style={{ marginLeft: 12 }} />
-      </div>
-      <p className="muted small">Bạn chơi {heroById(hero).name}</p>
+      <figure className="lobby-scene" style={{ backgroundImage: `url(${import.meta.env.BASE_URL}fx/lobby.webp)` }}>
+        <img src={import.meta.env.BASE_URL + CHARACTERS[hero].sprite!.url + '-idle.webp'} alt={heroById(hero).name} />
+        <figcaption>{heroById(hero).name}</figcaption>
+      </figure>
+      <label className="lobby-name">Tên của bạn
+        <input className="text-input" placeholder="Tên của bạn" maxLength={16} value={name} onChange={(e) => setName(e.target.value)} aria-label="Tên của bạn"  />
+      </label>
       <div className="grid2">
         <button type="button" className={`pill ${tab === 'host' ? 'on' : ''}`} onClick={() => { reset(); setTab('host') }}>Tạo phòng</button>
         <button type="button" className={`pill ${tab === 'join' ? 'on' : ''}`} onClick={() => { reset(); setTab('join') }}>Vào phòng</button>
