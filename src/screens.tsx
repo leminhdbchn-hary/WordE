@@ -9,24 +9,30 @@ import { canSpeak, speak } from './speech'
 export function LevelScreen({ initial, onNext }: { initial: Level; onNext: (l: Level) => void }) {
   const [picked, setPicked] = useState<Level>(initial)
   return (
-    <div className="screen">
-      <div className="brand">
-        <svg width="64" height="64" viewBox="0 0 24 24" fill="none" stroke="#F5B83D" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M14.5 17.5 3 6V3h3l11.5 11.5" /><path d="m13 19 6-6" /><path d="m16 16 4 4" /><path d="m19 21 2-2" /><path d="M9.5 17.5 21 6V3h-3L6.5 14.5" /><path d="m11 19-6-6" /><path d="m8 16-4 4" /><path d="m5 21-2-2" /></svg>
-        <h1>Word Duel</h1>
-        <p className="muted">Đấu trí tiếng Anh 1–1</p>
-      </div>
-      <p className="label">Chọn trình độ</p>
-      <div className="stack">
-        {LEVELS.map((l) => (
-          <button key={l.code} type="button" disabled={!l.ready} className={`level ${picked === l.code ? 'on' : ''}`} onClick={() => setPicked(l.code)}>
-            <span className="level-code">{l.code}</span>
-            <span className="level-text"><b>{l.name}</b><small>{l.desc}</small></span>
-          </button>
-        ))}
-      </div>
-      <button type="button" className="primary push" onClick={() => onNext(picked)}>Tiếp tục</button>
-      <small className="muted version">Phiên bản {__BUILD__}</small>
-    </div>
+    <main className="screen entry-screen">
+      <header className="entry-cover" style={{ backgroundImage: `url(${import.meta.env.BASE_URL}fx/arena-bg.webp)` }}>
+        <img className="entry-knight" src={import.meta.env.BASE_URL + 'sprites/knight-idle.webp'} alt="" />
+        <div className="entry-title">
+          <h1>Word <span>Duel</span></h1>
+          <p>Đấu trí tiếng Anh 1–1</p>
+        </div>
+      </header>
+      <section className="entry-menu" aria-labelledby="entry-level-title">
+        <h2 id="entry-level-title">Chọn trình độ</h2>
+        <div className="entry-options">
+          {LEVELS.map((l) => (
+            <button key={l.code} type="button" disabled={!l.ready} aria-pressed={picked === l.code}
+              className="entry-option" onClick={() => setPicked(l.code)}>
+              <span className="entry-medal">{l.code}</span>
+              <span className="level-text"><b>{l.name}</b><small>{l.desc}</small></span>
+              <span className="entry-check" aria-hidden="true">{picked === l.code ? '✓' : ''}</span>
+            </button>
+          ))}
+        </div>
+        <button type="button" className="primary entry-next" onClick={() => onNext(picked)}>Tiếp tục <span aria-hidden="true">→</span></button>
+        <small className="entry-version">Phiên bản {__BUILD__}</small>
+      </section>
+    </main>
   )
 }
 
