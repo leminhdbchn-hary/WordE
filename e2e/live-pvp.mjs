@@ -50,7 +50,7 @@ try {
     await host.locator('button.answer:not([disabled])').nth(r % 4).click()
     await guest.locator('button.answer:not([disabled])').nth((r + 1) % 4).click()
     await host.waitForTimeout(800)
-    const hp = (p) => p.locator('.grid2.tight').innerText().then((t) => t.replace(/\s+/g, ' '))
+    const hp = (p) => p.locator('.duel-hud').innerText().then((t) => t.replace(/\s+/g, ' '))
     log('round', r + 1, 'same question:', same, '| host:', await hp(host), '| guest:', await hp(guest))
     if (!same) throw new Error('questions differ')
   }

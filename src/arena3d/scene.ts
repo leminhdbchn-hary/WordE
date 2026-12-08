@@ -358,7 +358,7 @@ export class ArenaScene {
     const touch = matchMedia('(pointer: coarse)').matches
     const dpr = window.devicePixelRatio || 1
     this.renderer = new THREE.WebGLRenderer({ antialias: dpr < 2, alpha: false, powerPreference: 'high-performance' })
-    this.renderer.setPixelRatio(Math.min(dpr, touch ? 1.25 : 2))
+    this.renderer.setPixelRatio(Math.min(dpr, 2))
     this.shadowSize = touch ? 512 : 1024
     this.renderer.shadowMap.enabled = true
     this.renderer.shadowMap.type = touch ? THREE.BasicShadowMap : THREE.PCFSoftShadowMap
@@ -519,7 +519,7 @@ export class ArenaScene {
     this.renderer.domElement.style.height = '100%'
     this.camera.aspect = w / h
     // màn hẹp thì lùi máy quay để thấy đủ hai nhân vật
-    this.camera.position.z = w / h < 1.4 ? 7.0 : 6.2
+    this.camera.position.z = Math.max(5.4, 8.2 / this.camera.aspect)
     this.camera.updateProjectionMatrix()
     this.fitBackground()
   }

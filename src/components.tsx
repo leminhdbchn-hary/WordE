@@ -36,7 +36,7 @@ export function Avatar({ hero, size = 72, className = '' }: { hero: HeroId; size
 
 export function HpBar({ label, hp, color, right = false }: { label: string; hp: number; color: string; right?: boolean }) {
   return (
-    <div className="hp" style={{ backgroundImage: `url(${import.meta.env.BASE_URL}fx/hp-frame.webp)` }}>
+    <div className="hp">
       <div className="hp-row"><span>{label}</span><span>{hp}/100</span></div>
       <div className="hp-track"><div className="hp-fill" style={{ width: `${hp}%`, background: color, marginLeft: right ? 'auto' : 0 }} /></div>
     </div>
