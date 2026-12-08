@@ -13,14 +13,14 @@ import type { HeroId } from '../game/types'
 export type Move = 'idle' | 'attack' | 'hit' | 'death' | 'victory' | 'special'
 
 /** Bộ tư thế 2D: mỗi tư thế là một ảnh "<tên>-<tư thế>.webp" */
-export type Pose = 'idle' | 'charge' | 'attack' | 'hit' | 'victory'
-export const POSES: Pose[] = ['idle', 'charge', 'attack', 'hit', 'victory']
+export type Pose = 'idle' | 'charge' | 'attack' | 'hit' | 'victory' | 'defeat'
+export const POSES: Pose[] = ['idle', 'charge', 'attack', 'hit', 'victory', 'defeat']
 
 /** Nhân vật 2D: ảnh nền trong suốt; chuyển động do code tạo ra, có bộ tư thế thì đổi ảnh theo động tác */
 export interface Sprite2D {
   /** Ảnh đơn (vd 'sprites/knight.webp') hoặc tiền tố bộ tư thế (vd 'sprites/witch' → sprites/witch-idle.webp ...) */
   url: string
-  /** true: `url` là tiền tố bộ 5 tư thế (thủ thế, tụ lực, ra đòn, trúng đòn, mừng thắng) */
+  /** true: `url` là tiền tố bộ tư thế chiến đấu */
   poses?: boolean
   /** Chiều cao trên sân (nhân vật 3D cao khoảng 1,8) */
   height: number

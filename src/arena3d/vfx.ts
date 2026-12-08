@@ -1,3 +1,4 @@
+import { CHARACTERS, type Skin } from './characters'
 /**
  * HIỆU ỨNG CHIÊU THỨC ("ra chưởng")
  * Tụ lực, cầu phép có đuôi, tia phép, vệt chém, nổ va chạm, tia lửa, vòng sóng, rung màn hình, chớp sáng.
@@ -134,10 +135,41 @@ export class Vfx {
   pic(name: string, w: number, additive = false) {
     const m = new THREE.SpriteMaterial({ map: fxImage(name), transparent: true, depthWrite: false, depthTest: false, toneMapped: false, blending: additive ? THREE.AdditiveBlending : THREE.NormalBlending })
     const s = new THREE.Sprite(m)
-    s.scale.set(w, w / IMG_ASPECT[name], 1)
+    s.scale.set(w, w / (IMG_ASPECT[name] ?? 448 / 366), 1)
     s.renderOrder = 12
     this.scene.add(s)
     return s
+  }
+
+  signature(skin: Skin, from: () => THREE.Vector3, to: () => THREE.Vector3, dir: number,
+    leadMs: number, flightMs: number, big: boolean, active: () => boolean, land: () => void) {
+    const size = big ? 2.35 : 1.55
+    const sprite = this.pic('strike-' + skin, size)
+    sprite.visible = false
+    let elapsed = -leadMs
+    let start: THREE.Vector3 | undefined
+    let landed = false
+    this.add((dt) => {
+      if (!active()) { this.kill(sprite); return false }
+      elapsed += dt * 1000
+      if (elapsed < 0) return true
+      start ??= from()
+      const k = Math.min(1, elapsed / flightMs)
+      const fade = Math.max(0, (elapsed - flightMs) / 170)
+      const arc = Math.sin(Math.PI * k)
+      sprite.visible = true
+      sprite.position.lerpVectors(start, to(), k)
+      if (skin === 'mage' || skin === 'ninja') sprite.position.y += arc * (big ? 0.43 : 0.19)
+      const tilt = skin === 'knight' ? 0.55 * (k - 0.4) : skin === 'axe' ? -0.23 : 0
+      sprite.material.rotation = tilt * dir
+      sprite.position.z += 0.24
+      const width = size * (0.65 + 0.35 * k)
+      sprite.scale.set(dir * width, width * 366 / 448, 1)
+      sprite.material.opacity = Math.max(0, 1 - fade)
+      if (!landed && k === 1) { landed = true; land() }
+      if (fade >= 1) { this.kill(sprite); return false }
+      return true
+    })
   }
 
   /** Vệt chém (ảnh của Minh) quét qua đối thủ */
@@ -461,7 +493,7 @@ export class Vfx {
   /** Dựng sẵn các hiệu ứng một lần để chiêu đầu tiên không bị khựng (biên dịch shader) */
   warm(renderer: THREE.WebGLRenderer) {
     const d = this.dot(0xffffff, 0.1)
-    const pics = ['slash', 'star', 'comet'].map((n) => this.pic(n, 0.1))
+    const pics = ['slash', 'star', 'comet', ...Object.keys(CHARACTERS).map(s => 'strike-' + s)].map((n) => this.pic(n, 0.1))
     const m = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, toneMapped: false })
     const r = new THREE.Mesh(new THREE.RingGeometry(0.86, 1, 8), m)
     this.scene.add(r)

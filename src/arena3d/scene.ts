@@ -7,7 +7,6 @@ import type { Move } from './characters'
 import { Vfx } from './vfx'
 
 export type Side = 'me' | 'bot'
-type Skill = 'dragon' | 'phoenix' | 'beam' | 'meteor' | 'cross'
 const ONE_SHOT: Move[] = ['attack', 'hit', 'special']
 const loader = new GLTFLoader()
 const cache = new Map<string, Promise<GLTF>>()
@@ -83,7 +82,8 @@ function spritePose(move: Move, t: number, lunge: number, impact: number) {
     }
     case 'death': {
       const k = ease(seg(t, 0, SPRITE_DUR.death))
-      p.dx = -0.4 * k; p.lean = -1.45 * k; p.dy = Math.sin(Math.PI * Math.min(1, k * 1.4)) * 0.15
+      p.dx = -0.10 * k
+      p.dy = 0.12 * (1 - k)
       break
     }
     case 'victory': {
@@ -124,7 +124,7 @@ class Fighter3D {
   // nhân vật 2D
   sprite?: { rig: THREE.Group; body: THREE.Group; plane: THREE.Mesh; mat: THREE.MeshBasicMaterial; shadow: THREE.Mesh; height: number; hand: THREE.Vector3; palm: THREE.Vector3; poses?: Record<Pose, THREE.Texture> }
   sMove: Move = 'idle'
-  skillTurn = -1 // lượt chiêu đặc biệt (xoay vòng giữa các skill)
+  skin: Skin = 'knight'
   sT = 0
 
   aura: THREE.Mesh
@@ -159,6 +159,7 @@ class Fighter3D {
   }
 
   async init(hero: Skin) {
+    this.skin = hero
     const cfg = CHARACTERS[hero]
     this.cfg = cfg
     if (cfg.sprite) return this.initSprite(cfg.sprite.url, !!cfg.sprite.poses, cfg.sprite.height, cfg.sprite.hand ?? [0.1, 0.35], cfg.sprite.palm ?? [0.9, 0.4])
@@ -211,7 +212,7 @@ class Fighter3D {
   private async initSprite(url: string, hasPoses: boolean, height: number, hand: [number, number], palm: [number, number]) {
     let poses: Record<Pose, THREE.Texture> | undefined
     if (hasPoses) {
-      const list = await Promise.all(POSES.map((p) => loadTex(`${url}-${p}.webp`)))
+      const list = await Promise.all(POSES.map((p) => loadTex(`${url}-${p === 'defeat' && url === 'sprites/wizard' ? 'hit' : p}.webp`)))
       poses = Object.fromEntries(POSES.map((p, i) => [p, list[i]])) as Record<Pose, THREE.Texture>
     }
     const tex = poses ? poses.idle : await loadTex(url)
@@ -289,7 +290,7 @@ class Fighter3D {
         return t < release ? 'charge' : t < dur - 0.18 ? 'attack' : 'idle'
       }
       case 'hit': return t < 0.45 ? 'hit' : 'idle'
-      case 'death': return 'hit'
+      case 'death': return 'defeat'
       case 'victory': return 'victory'
       default: return 'idle'
     }
@@ -309,7 +310,7 @@ class Fighter3D {
       // đổi ảnh tư thế theo động tác; ảnh đã có dáng nên nghiêng người nhẹ hơn
       const want = this.poseFor(this.sMove, this.sT, impact, dur)
       if (sp.mat.map !== sp.poses[want]) { sp.mat.map = sp.poses[want]; sp.mat.needsUpdate = true }
-      pose.lean *= this.sMove === 'death' ? 1 : 0.45
+      pose.lean *= 0.45
     }
     // ảnh đơn rộng thì đứng lùi vào giữa một chút để không bị cắt mép trên điện thoại
     const IN = sp.poses ? 0 : 0.25
@@ -442,71 +443,33 @@ export class ArenaScene {
   strike(side: Side, move: 'attack' | 'special', hits: boolean) {
     const me = this.fighters[side], foe = this.fighters[side === 'me' ? 'bot' : 'me']
     const fx = this.vfx
+    if (me.locked || foe.locked) return
     me.play(move)
-    const impact = me.cfg?.impactMs?.[move] ?? 260
-    const color = me.cfg?.projectile ?? me.cfg?.fx ?? '#ffd36b'
+    const skin = me.skin
     const big = move === 'special'
-    const dir: 1 | -1 = side === 'me' ? 1 : -1
-    const land = (power: number) => {
-      if (hits) { foe.play('hit'); fx.impact(foe.chest(), color, power) }
-      else { fx.impact(foe.chest(), '#7fb2ff', power * 0.7); fx.ring(foe.chest(), '#bfe0ff', 1.8, 0.5) }
+    const impact = me.cfg?.impactMs?.[move] ?? 340
+    const ranged = !!me.cfg?.projectile
+    const flight = ranged ? (big ? FLY_SPECIAL : FLY_ATTACK) * 1000 : 120
+    const lead = Math.max(0, impact - flight)
+    const color = me.cfg?.projectile ?? me.cfg?.fx ?? '#ffd36b'
+    const dir = side === 'me' ? 1 : -1
+    const origin = () => {
+      if (skin === 'monster-purple') return me.chest().add(new THREE.Vector3(dir * 0.18, 0.30, 0))
+      if (skin === 'monster-green') return me.palm().setY(0.22)
+      return ranged ? me.palm() : me.hand()
     }
-    const groundAt = () => new THREE.Vector3(foe.root.position.x, 0.03, foe.root.position.z)
-    const caster = !!me.cfg?.projectile
-    if (!big) {
-      if (caster) {
-        // tụ lực ở đầu gậy và bàn tay, rồi phóng cầu chưởng từ bàn tay
-        const fly = FLY_ATTACK * 1000
-        fx.charge(() => me.palm(), color, impact - fly)
-        fx.charge(() => me.hand(), color, impact - fly)
-        setTimeout(() => {
-          fx.pop(me.palm(), color, 0.3, 1.1, 0.2)
-          fx.orb(me.palm(), () => foe.chest(), color, fly, 0.55, () => land(1))
-        }, impact - fly)
+    const target = () => skin === 'monster-green' ? foe.chest().setY(0.32) : foe.chest()
+    if (ranged || big) fx.charge(origin, color, lead, big)
+    fx.signature(skin, origin, target, dir, lead, flight, big, () => !me.locked && !foe.locked, () => {
+      if (hits) {
+        foe.play('hit')
+        fx.sparks(target(), color, big ? 20 : 9, big ? 3.6 : 2.4)
+        fx.pop(target(), color, 0.22, big ? 1.55 : 0.9, 0.24)
+        if (big) fx.shake(0.045)
       } else {
-        setTimeout(() => { fx.imgSlash(foe.chest(), dir, 1.5, 0.35); land(0.9) }, impact)
+        fx.ring(foe.chest(), '#bfe0ff', 1.6, 0.4)
       }
-      return
-    }
-    // chiêu đặc biệt: mỗi lần tung một skill khác nhau
-    const list: Skill[] = caster ? ['dragon', 'phoenix', 'beam', 'meteor'] : ['cross', 'dragon', 'phoenix']
-    if (me.skillTurn < 0) me.skillTurn = Math.max(0, list.indexOf(me.cfg?.beast ?? 'cross'))
-    const skill = list[me.skillTurn++ % list.length]
-    const from = () => (caster ? me.palm() : me.hand())
-    const beastSkill = skill === 'dragon' || skill === 'phoenix'
-    const lead = caster ? Math.max(200, impact - FLY_SPECIAL * 1000) : beastSkill ? 250 : 120
-    const fly = caster ? impact - lead : beastSkill ? FLY_SPECIAL * 1000 : impact - lead
-    fx.charge(from, color, lead, true)
-    if (caster) fx.charge(() => me.hand(), color, lead)
-    setTimeout(() => {
-      fx.flash(0.1); fx.shake(0.03)
-      switch (skill) {
-        case 'dragon': case 'phoenix':
-          // chưởng hiện hình rồng / phượng hoàng
-          fx.beast(skill, from(), () => foe.chest(), caster ? color : '#ffd36b', fly, () => { land(1.9); fx.ring(groundAt(), color, 2.8, 0.6, true) })
-          break
-        case 'beam':
-          fx.beam(from, () => foe.chest(), color, fly + 350)
-          setTimeout(() => land(1.6), fly)
-          setTimeout(() => { if (hits) fx.impact(foe.chest(), color, 0.8) }, fly + 300)
-          break
-        case 'meteor':
-          // mưa cầu chưởng: ba quả liên tiếp
-          for (let i = 0; i < 3; i++) setTimeout(() => {
-            const start = from().add(new THREE.Vector3(0, 0.25 * (i - 1), 0))
-            fx.orb(start, () => foe.chest().add(new THREE.Vector3(0, 0.2 * (1 - i), 0)), color, Math.max(200, fly - 160), 0.7, () => (i === 2 ? land(1.7) : fx.impact(foe.chest(), color, 0.7)))
-          }, i * 110)
-          break
-        default:
-          // chém chéo hai nhát + sóng lan dưới sàn (đúng lúc lao tới)
-          setTimeout(() => {
-            fx.imgSlash(foe.chest(), dir, 1.9, 0.5)
-            setTimeout(() => fx.imgSlash(foe.chest(), dir === 1 ? -1 : 1, 1.7, -0.4), 110)
-            fx.ring(groundAt(), color, 2.6, 0.55, true)
-            land(1.6)
-          }, fly)
-      }
-    }, lead)
+    })
   }
 
   setShield(side: Side, on: boolean) { this.shieldMesh[side].visible = on }
