@@ -334,3 +334,8 @@ h1 { margin: 0; font-size: 36px; font-weight: 800; }
 .hp-details { flex:1; min-width:0; }
 .hp-details .hp-row { gap:2px; margin-bottom:3px; }
 .hp-details .hp-row span:last-child { flex:none; }
+.battle-sprite .guard-pose { visibility:hidden; animation:readyGuard 4s steps(1,end) infinite; }
+.battle-sprite:has(.guard-pose) img:first-child { animation:readyBase var(--ready-period,4s) steps(1,end) infinite; }
+.sprite-arena .fighter:last-child .battle-sprite:has(.guard-pose) img { animation-delay:-.6s; }
+@keyframes readyGuard { 24% { visibility:visible; } 76% { visibility:hidden; } }
+@keyframes readyBase { 24% { visibility:hidden; } 76% { visibility:visible; } }

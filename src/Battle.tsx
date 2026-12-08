@@ -11,7 +11,7 @@ import type { NetSession } from './net'
 // 3D chỉ tải khi vào trận, để các màn hình chọn mở nhanh
 const Arena3D = lazy(() => import('./arena3d/Arena3D'))
 import type { ArenaHandle } from './arena3d/Arena3D'
-import { CHARACTERS, MONSTERS, type Skin } from './arena3d/characters'
+import { CHARACTERS, FOOTWORK, MONSTERS, type Skin } from './arena3d/characters'
 
 export interface Mistake { context?: string; word: string; vi: string; picked: string | null }
 export interface MatchSummary {
@@ -41,8 +41,9 @@ function BattleSprite({ skin, action, won, lost, shield }: { skin: Skin; action:
   const base = import.meta.env.BASE_URL + sprite.url
   const attacking = !won && !lost && action.startsWith('lunge')
   const pose = lost ? 'defeat' : won ? 'victory' : attacking ? 'charge' : action === 'shake' ? 'hit' : 'idle'
-  return <span className={'battle-sprite' + (shield ? ' has-shield' : '')}>
+  return <span style={{ '--ready-period': FOOTWORK[skin].period + 's' } as React.CSSProperties} className={'battle-sprite' + (shield ? ' has-shield' : '')}>
     <img src={base + '-' + pose + '.webp'} alt="" />
+    {pose === 'idle' && <img className="guard-pose" style={{ animationDuration: FOOTWORK[skin].period + 's' }} src={base + '-guard.webp'} alt="" />}
     {attacking && <img className="signature-fx" src={import.meta.env.BASE_URL + 'fx/strike-' + skin + '.webp'} alt="" />}
     {attacking && <img className="release-pose" src={base + '-attack.webp'} alt="" />}
   </span>

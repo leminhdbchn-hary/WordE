@@ -13,8 +13,8 @@ import type { HeroId } from '../game/types'
 export type Move = 'idle' | 'attack' | 'hit' | 'death' | 'victory' | 'special'
 
 /** Bộ tư thế 2D: mỗi tư thế là một ảnh "<tên>-<tư thế>.webp" */
-export type Pose = 'idle' | 'charge' | 'attack' | 'hit' | 'victory' | 'defeat'
-export const POSES: Pose[] = ['idle', 'charge', 'attack', 'hit', 'victory', 'defeat']
+export type Pose = 'idle' | 'charge' | 'attack' | 'hit' | 'victory' | 'defeat' | 'guard'
+export const POSES: Pose[] = ['idle', 'charge', 'attack', 'hit', 'victory', 'defeat', 'guard']
 
 /** Nhân vật 2D: ảnh nền trong suốt; chuyển động do code tạo ra, có bộ tư thế thì đổi ảnh theo động tác */
 export interface Sprite2D {
@@ -107,4 +107,14 @@ export const CHARACTERS: Record<Skin, CharacterModel> = {
     lunge: 0.35, impactMs: { attack: 1000, special: 1800 }, projectile: '#a6ff4d', beast: 'dragon' },
   'monster-purple': { ...NONE, sprite: { url: 'sprites/monster-purple', poses: true, height: H * 0.98, hand: [0.12, 0.65], palm: [0.85, 0.6] },
     lunge: 0.35, impactMs: { attack: 1000, special: 1800 }, projectile: '#d78bff', beast: 'phoenix' },
+}
+
+/** Nhịp bước chờ (giây), độ dài bước và độ hạ trọng tâm trên sân. */
+export const FOOTWORK: Record<Skin, { period: number; stride: number; dip: number }> = {
+  knight: { period: 4.3, stride: 0.18, dip: 0.035 },
+  axe: { period: 3.5, stride: 0.32, dip: 0.065 },
+  ninja: { period: 5.0, stride: 0.12, dip: 0.018 },
+  mage: { period: 5.4, stride: 0.10, dip: 0.015 },
+  'monster-green': { period: 4.1, stride: 0.22, dip: 0.05 },
+  'monster-purple': { period: 4.7, stride: 0.25, dip: 0.04 },
 }

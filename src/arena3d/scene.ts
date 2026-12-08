@@ -2,7 +2,7 @@ import * as THREE from 'three'
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
 import type { GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js'
 import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js'
-import { CHARACTERS, POSES, type CharacterModel, type Pose, type Skin } from './characters'
+import { CHARACTERS, FOOTWORK, POSES, type CharacterModel, type Pose, type Skin } from './characters'
 import type { Move } from './characters'
 import { Vfx } from './vfx'
 
@@ -49,11 +49,7 @@ function moveDur(move: Move, impact: number) {
 
 function spritePose(move: Move, t: number, lunge: number, impact: number) {
   const p = { dx: 0, dy: 0, lean: 0, sx: 1, sy: 1 }
-  const breathe = Math.sin(t * 2.4)
   switch (move) {
-    case 'idle':
-      p.dy = 0.025 * (breathe + 1); p.sy = 1 + 0.018 * Math.sin(t * 4.8); p.sx = 1 - 0.008 * Math.sin(t * 4.8); p.lean = 0.025 * breathe
-      break
     case 'attack': case 'special': {
       const big = move === 'special'
       const dur = moveDur(move, impact)
@@ -125,6 +121,7 @@ class Fighter3D {
   sprite?: { rig: THREE.Group; body: THREE.Group; plane: THREE.Mesh; mat: THREE.MeshBasicMaterial; shadow: THREE.Mesh; height: number; hand: THREE.Vector3; palm: THREE.Vector3; poses?: Record<Pose, THREE.Texture> }
   sMove: Move = 'idle'
   skin: Skin = 'knight'
+  private readonly reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)')
   sT = 0
 
   aura: THREE.Mesh
@@ -212,7 +209,11 @@ class Fighter3D {
   private async initSprite(url: string, hasPoses: boolean, height: number, hand: [number, number], palm: [number, number]) {
     let poses: Record<Pose, THREE.Texture> | undefined
     if (hasPoses) {
-      const list = await Promise.all(POSES.map((p) => loadTex(`${url}-${p === 'defeat' && url === 'sprites/wizard' ? 'hit' : p}.webp`)))
+      const list = await Promise.all(POSES.map((pose) => {
+        const archived = url === 'sprites/wizard'
+        const file = archived && pose === 'guard' ? 'idle' : archived && pose === 'defeat' ? 'hit' : pose
+        return loadTex(`${url}-${file}.webp`)
+      }))
       poses = Object.fromEntries(POSES.map((p, i) => [p, list[i]])) as Record<Pose, THREE.Texture>
     }
     const tex = poses ? poses.idle : await loadTex(url)
@@ -308,7 +309,18 @@ class Fighter3D {
     const dir = this.side === 'me' ? 1 : -1
     if (sp.poses) {
       // đổi ảnh tư thế theo động tác; ảnh đã có dáng nên nghiêng người nhẹ hơn
-      const want = this.poseFor(this.sMove, this.sT, impact, dur)
+      let want = this.poseFor(this.sMove, this.sT, impact, dur)
+      if (this.sMove === 'idle' && !this.reducedMotion.matches) {
+        const { period, stride, dip } = FOOTWORK[this.skin]
+        const cycle = this.sT / period + (this.side === 'bot' ? 0.16 : 0)
+        const beat = cycle % 1
+        const step = ease(seg(beat, 0.18, 0.32)) - ease(seg(beat, 0.64, 0.81))
+        const forward = Math.floor(cycle) % 2 === 0 ? 1 : -0.65
+        pose.dx = forward * stride * step
+        pose.sy = 1 - dip * step
+        pose.lean = 0.06 * step * forward
+        if (beat >= 0.24 && beat < 0.76) want = 'guard'
+      }
       if (sp.mat.map !== sp.poses[want]) { sp.mat.map = sp.poses[want]; sp.mat.needsUpdate = true }
       pose.lean *= 0.45
     }
