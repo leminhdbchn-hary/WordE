@@ -21,14 +21,15 @@ export type Msg =
   | { t: 'rematch' }
   | { t: 'bye' }
 
-type Wire = Msg | { t: 'ping' }
+// knock: khách gõ cửa; welcome/busy: chủ phòng trả lời (không dựa vào tin giữ lại trên máy chủ)
+type Wire = Msg | { t: 'ping' } | { t: 'knock'; id: string } | { t: 'welcome'; id: string } | { t: 'busy'; id: string }
 
 // Các máy chủ MQTT miễn phí; chữ cái đầu của mã phòng cho biết phòng nằm ở máy chủ nào
 const BROKERS = [
   'wss://broker.emqx.io:8084/mqtt',
   'wss://broker.hivemq.com:8884/mqtt',
 ]
-const PREFIX = 'wordduel/v2/'
+const PREFIX = 'wordduel/v3/'
 // Mỗi máy chủ có một nhóm chữ cái riêng cho ký tự đầu của mã
 const FIRST = ['ABCDEFGHJKMNP', 'QRSTUVWXYZ'] as const
 const ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'
@@ -71,6 +72,7 @@ export class NetSession {
   private queue: Msg[] = []
   private lastSeen = 0
   private timers: number[] = []
+  private onWire: ((w: Wire) => void) | null = null
   private lag = Number(new URLSearchParams(location.search).get('lag') || 0)
 
   private constructor(role: Role, code: string) {
@@ -81,7 +83,6 @@ export class NetSession {
   private topic(dir: 'h' | 'g') { return `${PREFIX}${this.code}/${dir}` }
   private get inTopic() { return this.topic(this.role === 'host' ? 'g' : 'h') }
   private get outTopic() { return this.topic(this.role === 'host' ? 'h' : 'g') }
-  private get roomTopic() { return `${PREFIX}${this.code}/room` }
 
   /** Tạo phòng: chờ bạn vào. onGuest gọi khi có người vào (đã nhận lời chào). */
   static host(onReady: (s: NetSession) => void, onGuest: (s: NetSession) => void, onError: (e: string) => void) {
@@ -95,17 +96,20 @@ export class NetSession {
           s.code = newCode(b)
           s.client = c
           let guestIn = false
+          let guestId = ''
+          s.onWire = (w) => {
+            if (w.t !== 'knock') return
+            if (!guestIn || w.id === guestId) { guestId = w.id; s.raw({ t: 'welcome', id: w.id }) }
+            else s.raw({ t: 'busy', id: w.id })
+          }
           s.listen((m) => {
             // lời chào đầu tiên: có người vào phòng
             if (m.t === 'hello' && !guestIn) {
               guestIn = true
-              c.publish(s.roomTopic, 'busy', { qos: 1, retain: true }) // phòng đã đủ 2 người
               s.startHeartbeat(); onGuest(s)
             }
           })
           await c.subscribeAsync(s.inTopic, { qos: 1 })
-          // đánh dấu phòng đang mở (giữ lại trên máy chủ để khách kiểm tra mã)
-          await c.publishAsync(s.roomTopic, 'open', { qos: 1, retain: true })
           onReady(s)
           return
         } catch { /* thử máy chủ kế tiếp */ }
@@ -123,22 +127,21 @@ export class NetSession {
       try { c = await connect(brokerUrls()[brokerOf(code)]) } catch { onError(describe('network')); return }
       if (s.closed) { c.end(true); return }
       s.client = c
-      // kiểm tra phòng có đang mở không
-      const state = await new Promise<string>((resolve) => {
-        const t = setTimeout(() => resolve(''), 6000)
-        const onMsg = (topic: string, payload: Uint8Array) => {
-          if (topic !== s.roomTopic) return
-          clearTimeout(t); c.off('message', onMsg)
-          resolve(new TextDecoder().decode(payload))
-        }
-        c.on('message', onMsg)
-        c.subscribe(s.roomTopic, { qos: 1 })
-      })
-      c.unsubscribe(s.roomTopic)
-      const open = state === 'open'
-      if (!open) { onError(describe(state === 'busy' ? 'busy' : 'peer-unavailable')); s.close(true); return }
+      // gõ cửa phòng: gửi "knock" vài lần, chờ chủ phòng trả lời
+      const id = Math.random().toString(36).slice(2, 10)
       s.listen(() => {})
       await c.subscribeAsync(s.inTopic, { qos: 1 })
+      const state = await new Promise<string>((resolve) => {
+        let tries = 0
+        const knock = () => { tries++; s.raw({ t: 'knock', id }) }
+        knock()
+        const iv = setInterval(() => { if (tries < 8) knock(); else { clearInterval(iv); resolve('') } }, 1200)
+        s.onWire = (w) => {
+          if ((w.t === 'welcome' || w.t === 'busy') && w.id === id) { clearInterval(iv); s.onWire = null; resolve(w.t) }
+        }
+      })
+      const open = state === 'welcome'
+      if (!open) { onError(describe(state === 'busy' ? 'busy' : 'peer-unavailable')); s.close(true); return }
       s.startHeartbeat()
       onOpen(s)
     })()
@@ -152,6 +155,7 @@ export class NetSession {
       try { m = JSON.parse(new TextDecoder().decode(payload)) } catch { return }
       this.lastSeen = Date.now()
       if (m.t === 'ping') return
+      if (m.t === 'knock' || m.t === 'welcome' || m.t === 'busy') { this.onWire?.(m); return }
       const msg = m
       const deliver = () => {
         first(msg)
@@ -201,8 +205,6 @@ export class NetSession {
     this.timers.forEach((t) => clearInterval(t))
     const c = this.client
     if (!c) return
-    // đóng phòng: xóa dấu "đang mở"
-    if (this.role === 'host') c.publish(this.roomTopic, '', { qos: 1, retain: true })
     setTimeout(() => c.end(), 600)
   }
 }

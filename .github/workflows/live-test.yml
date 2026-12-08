@@ -1,0 +1,22 @@
+name: Live PvP test
+on:
+  workflow_dispatch:
+  workflow_run:
+    workflows: [Deploy GitHub Pages]
+    types: [completed]
+jobs:
+  test:
+    if: ${{ github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success' }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm i --no-save playwright@1 && npx playwright install --with-deps chromium
+      - name: Wait for Pages to serve the new build
+        run: sleep 60
+      - name: Brokers reachable
+        run: |
+          for h in broker.emqx.io:8084 broker.hivemq.com:8884; do timeout 8 bash -c "</dev/tcp/${h%:*}/${h#*:}" && echo "$h ok" || echo "$h FAIL"; done
+      - run: node e2e/live-pvp.mjs https://leminhdbchn-hary.github.io/WordE/ 4
