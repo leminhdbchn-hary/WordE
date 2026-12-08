@@ -24,30 +24,33 @@ export type Msg =
 // knock: khách gõ cửa; welcome/busy: chủ phòng trả lời (không dựa vào tin giữ lại trên máy chủ)
 type Wire = Msg | { t: 'ping' } | { t: 'knock'; id: string } | { t: 'welcome'; id: string } | { t: 'busy'; id: string }
 
-// Các máy chủ MQTT miễn phí; chữ cái đầu của mã phòng cho biết phòng nằm ở máy chủ nào
+// Các máy chủ MQTT miễn phí. Mỗi máy nối song song tới cả hai, ghép phòng qua máy chủ nào trả lời trước:
+// một máy chủ chậm hoặc bị chặn ở mạng nào đó thì vẫn vào được phòng qua máy chủ còn lại.
 const BROKERS = [
   'wss://broker.emqx.io:8084/mqtt',
   'wss://broker.hivemq.com:8884/mqtt',
 ]
-const PREFIX = 'wordduel/v3/'
-// Mỗi máy chủ có một nhóm chữ cái riêng cho ký tự đầu của mã
-const FIRST = ['ABCDEFGHJKMNP', 'QRSTUVWXYZ'] as const
+const PREFIX = 'wordduel/v4/'
 const ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'
-const PING_MS = 3000
-const LOST_MS = 15000
+const PING_MS = 2500
+const LOST_MS = 20000
+// khách gõ cửa tối đa bao lâu (chủ phòng có thể đang ở Zalo/Messenger gửi mã, trình duyệt tạm ngắt mạng)
+const KNOCK_MS = 45000
+const KNOCK_EVERY = 800
 
-const loadMqtt = () => import('mqtt').then((m) => m.default ?? m)
+let mqttMod: Promise<typeof import('mqtt').default> | null = null
+const loadMqtt = () => (mqttMod ??= import('mqtt').then((m) => (m.default ?? m) as typeof import('mqtt').default))
+/** Tải sẵn thư viện kết nối khi mở màn hình đấu bạn bè, để tạo/vào phòng nhanh hơn */
+export function preloadNet() { loadMqtt().catch(() => { mqttMod = null }) }
 
 function brokerUrls(): string[] {
   // ?mqtt=ws://127.0.0.1:8888 để thử nghiệm với máy chủ riêng
   const p = new URLSearchParams(location.search).get('mqtt')
-  return p ? [p, p] : BROKERS
+  return p ? p.split(',') : BROKERS
 }
-function newCode(broker: number) {
-  const first = FIRST[broker][Math.floor(Math.random() * FIRST[broker].length)]
-  return first + Array.from({ length: 4 }, () => ALPHABET[Math.floor(Math.random() * ALPHABET.length)]).join('')
+function newCode() {
+  return Array.from({ length: 5 }, () => ALPHABET[Math.floor(Math.random() * ALPHABET.length)]).join('')
 }
-function brokerOf(code: string) { return FIRST[1].includes(code[0]) ? 1 : 0 }
 export function cleanCode(s: string) {
   return s.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 5)
 }
@@ -55,8 +58,8 @@ export function cleanCode(s: string) {
 async function connect(url: string): Promise<MqttClient> {
   const mqtt = await loadMqtt()
   return new Promise((resolve, reject) => {
-    const c = mqtt.connect(url, { connectTimeout: 8000, reconnectPeriod: 2000, clean: true, keepalive: 20 })
-    const fail = setTimeout(() => { c.end(true); reject(new Error('timeout')) }, 9000)
+    const c = mqtt.connect(url, { connectTimeout: 7000, reconnectPeriod: 1500, clean: true, keepalive: 20, resubscribe: true })
+    const fail = setTimeout(() => { c.end(true); reject(new Error('timeout')) }, 8000)
     c.once('connect', () => { clearTimeout(fail); resolve(c) })
   })
 }
@@ -65,106 +68,123 @@ export class NetSession {
   role: Role
   code: string
   closed = false
+  /** máy chủ đã ghép phòng (dùng suốt trận) */
   private client: MqttClient | null = null
+  /** tất cả máy chủ đang nối (trước khi ghép) */
+  private clients: MqttClient[] = []
   private handlers = new Set<(m: Msg) => void>()
   private closeHandlers = new Set<() => void>()
   // tin nhắn tới lúc chưa có màn hình nào lắng nghe (đang chuyển màn) thì giữ lại
   private queue: Msg[] = []
   private lastSeen = 0
   private timers: number[] = []
-  private onWire: ((w: Wire) => void) | null = null
+  private onWire: ((w: Wire, c: MqttClient) => void) | null = null
+  private first: (m: Msg) => void = () => {}
   private lag = Number(new URLSearchParams(location.search).get('lag') || 0)
+  private onVis = () => {
+    // quay lại tab/app: nối lại ngay thay vì chờ
+    if (document.visibilityState !== 'visible') return
+    for (const c of this.clients) if (!c.connected && !c.disconnecting) c.reconnect()
+  }
 
   private constructor(role: Role, code: string) {
     this.role = role
     this.code = code
+    document.addEventListener('visibilitychange', this.onVis)
   }
 
   private topic(dir: 'h' | 'g') { return `${PREFIX}${this.code}/${dir}` }
   private get inTopic() { return this.topic(this.role === 'host' ? 'g' : 'h') }
   private get outTopic() { return this.topic(this.role === 'host' ? 'h' : 'g') }
 
+  /** Nối song song tới mọi máy chủ; gọi onEach với từng máy chủ nối được. Báo lỗi nếu không nối được cái nào. */
+  private connectAll(onEach: (c: MqttClient) => Promise<void> | void, onNone: () => void) {
+    const urls = brokerUrls()
+    let failed = 0
+    urls.forEach((u) => {
+      connect(u).then(async (c) => {
+        if (this.closed || (this.client && this.client !== c)) { c.end(true); return }
+        this.clients.push(c)
+        c.on('message', (topic, payload) => this.packet(c, topic, payload))
+        await c.subscribeAsync(this.inTopic, { qos: 1 })
+        if (!this.closed) await onEach(c)
+      }).catch(() => { if (++failed === urls.length && !this.closed && !this.client) onNone() })
+    })
+  }
+
+  /** Chỉ giữ máy chủ đã ghép, ngắt các máy chủ còn lại */
+  private lock(c: MqttClient) {
+    this.client = c
+    for (const o of this.clients) if (o !== c) o.end(true)
+    this.clients = [c]
+  }
+
   /** Tạo phòng: chờ bạn vào. onGuest gọi khi có người vào (đã nhận lời chào). */
   static host(onReady: (s: NetSession) => void, onGuest: (s: NetSession) => void, onError: (e: string) => void) {
-    const s = new NetSession('host', '')
-    ;(async () => {
-      const urls = brokerUrls()
-      for (let b = 0; b < urls.length && !s.closed; b++) {
-        try {
-          const c = await connect(urls[b])
-          if (s.closed) { c.end(true); return }
-          s.code = newCode(b)
-          s.client = c
-          let guestIn = false
-          let guestId = ''
-          s.onWire = (w) => {
-            if (w.t !== 'knock') return
-            if (!guestIn || w.id === guestId) { guestId = w.id; s.raw({ t: 'welcome', id: w.id }) }
-            else s.raw({ t: 'busy', id: w.id })
-          }
-          s.listen((m) => {
-            // lời chào đầu tiên: có người vào phòng
-            if (m.t === 'hello' && !guestIn) {
-              guestIn = true
-              s.startHeartbeat(); onGuest(s)
-            }
-          })
-          await c.subscribeAsync(s.inTopic, { qos: 1 })
-          onReady(s)
-          return
-        } catch { /* thử máy chủ kế tiếp */ }
-      }
-      if (!s.closed) onError(describe('network'))
-    })()
+    const s = new NetSession('host', newCode())
+    let ready = false
+    let guestId = ''
+    s.onWire = (w, c) => {
+      if (w.t !== 'knock') return
+      if (!guestId) { guestId = w.id; s.lock(c) }
+      if (w.id === guestId) { if (c === s.client) s.rawOn(c, { t: 'welcome', id: w.id }) }
+      else s.rawOn(c, { t: 'busy', id: w.id })
+    }
+    let guestIn = false
+    s.first = (m) => {
+      // lời chào đầu tiên: có người vào phòng
+      if (m.t === 'hello' && !guestIn) { guestIn = true; s.startHeartbeat(); onGuest(s) }
+    }
+    s.connectAll(() => { if (!ready) { ready = true; onReady(s) } }, () => onError(describe('network')))
     return s
   }
 
   /** Vào phòng bằng mã. */
   static join(code: string, onOpen: (s: NetSession) => void, onError: (e: string) => void) {
     const s = new NetSession('guest', code)
-    ;(async () => {
-      let c: MqttClient
-      try { c = await connect(brokerUrls()[brokerOf(code)]) } catch { onError(describe('network')); return }
-      if (s.closed) { c.end(true); return }
-      s.client = c
-      // gõ cửa phòng: gửi "knock" vài lần, chờ chủ phòng trả lời
-      const id = Math.random().toString(36).slice(2, 10)
-      s.listen(() => {})
-      await c.subscribeAsync(s.inTopic, { qos: 1 })
-      const state = await new Promise<string>((resolve) => {
-        let tries = 0
-        const knock = () => { tries++; s.raw({ t: 'knock', id }) }
-        knock()
-        const iv = setInterval(() => { if (tries < 8) knock(); else { clearInterval(iv); resolve('') } }, 1200)
-        s.onWire = (w) => {
-          if ((w.t === 'welcome' || w.t === 'busy') && w.id === id) { clearInterval(iv); s.onWire = null; resolve(w.t) }
-        }
-      })
-      const open = state === 'welcome'
-      if (!open) { onError(describe(state === 'busy' ? 'busy' : 'peer-unavailable')); s.close(true); return }
-      s.startHeartbeat()
-      onOpen(s)
-    })()
+    const id = Math.random().toString(36).slice(2, 10)
+    const t0 = Date.now()
+    let done = false
+    const finish = (state: 'welcome' | 'busy' | 'none', c?: MqttClient) => {
+      if (done || s.closed) return
+      done = true
+      clearInterval(iv)
+      s.onWire = null
+      if (state === 'welcome' && c) { s.lock(c); s.startHeartbeat(); onOpen(s); return }
+      onError(describe(state === 'busy' ? 'busy' : 'peer-unavailable'))
+      s.close(true)
+    }
+    s.onWire = (w, c) => {
+      if (w.t === 'welcome' && w.id === id) finish('welcome', c)
+      else if (w.t === 'busy' && w.id === id) finish('busy')
+    }
+    // gõ cửa trên mọi máy chủ đã nối, liên tục tới khi chủ phòng trả lời
+    const iv = window.setInterval(() => {
+      if (Date.now() - t0 > KNOCK_MS) { finish('none'); return }
+      for (const c of s.clients) if (c.connected) s.rawOn(c, { t: 'knock', id })
+    }, KNOCK_EVERY)
+    s.connectAll((c) => { if (!done) s.rawOn(c, { t: 'knock', id }) }, () => {
+      if (!done) { done = true; clearInterval(iv); onError(describe('network')); s.close(true) }
+    })
     return s
   }
 
-  private listen(first: (m: Msg) => void) {
-    this.client!.on('message', (topic, payload) => {
-      if (topic !== this.inTopic) return
-      let m: Wire
-      try { m = JSON.parse(new TextDecoder().decode(payload)) } catch { return }
-      this.lastSeen = Date.now()
-      if (m.t === 'ping') return
-      if (m.t === 'knock' || m.t === 'welcome' || m.t === 'busy') { this.onWire?.(m); return }
-      const msg = m
-      const deliver = () => {
-        first(msg)
-        if (this.handlers.size === 0) this.queue.push(msg)
-        else this.handlers.forEach((h) => h(msg))
-      }
-      // ?lag=ms: giả lập mạng chậm khi thử nghiệm
-      if (this.lag) setTimeout(deliver, this.lag); else deliver()
-    })
+  private packet(c: MqttClient, topic: string, payload: Uint8Array) {
+    if (topic !== this.inTopic || this.closed) return
+    let m: Wire
+    try { m = JSON.parse(new TextDecoder().decode(payload)) } catch { return }
+    if (m.t === 'knock' || m.t === 'welcome' || m.t === 'busy') { this.onWire?.(m, c); return }
+    if (c !== this.client) return
+    this.lastSeen = Date.now()
+    if (m.t === 'ping') return
+    const msg = m
+    const deliver = () => {
+      this.first(msg)
+      if (this.handlers.size === 0) this.queue.push(msg)
+      else this.handlers.forEach((h) => h(msg))
+    }
+    // ?lag=ms: giả lập mạng chậm khi thử nghiệm
+    if (this.lag) setTimeout(deliver, this.lag); else deliver()
   }
 
   private startHeartbeat() {
@@ -183,7 +203,11 @@ export class NetSession {
 
   private raw(m: Wire) {
     if (this.closed || !this.client) return
-    this.client.publish(this.outTopic, JSON.stringify(m), { qos: 1 })
+    this.rawOn(this.client, m)
+  }
+  private rawOn(c: MqttClient, m: Wire) {
+    if (this.closed) return
+    c.publish(this.outTopic, JSON.stringify(m), { qos: 1 })
   }
 
   /** Trả tin nhắn lại hàng chờ cho màn hình kế tiếp xử lý */
@@ -203,16 +227,16 @@ export class NetSession {
     if (!silent) this.raw({ t: 'bye' })
     this.closed = true
     this.timers.forEach((t) => clearInterval(t))
-    const c = this.client
-    if (!c) return
-    setTimeout(() => c.end(), 600)
+    document.removeEventListener('visibilitychange', this.onVis)
+    const cs = this.clients
+    setTimeout(() => cs.forEach((c) => c.end()), 600)
   }
 }
 
 function describe(type?: string) {
   switch (type) {
     case 'busy': return 'Phòng này đã đủ 2 người đang chơi.'
-    case 'peer-unavailable': return 'Không tìm thấy phòng này. Kiểm tra lại mã, hoặc nhờ bạn tạo phòng mới.'
+    case 'peer-unavailable': return 'Không thấy chủ phòng trả lời. Kiểm tra lại mã, nhờ bạn mở lại game (đừng tắt màn hình) hoặc tạo phòng mới.'
     default: return 'Không kết nối được máy chủ ghép phòng. Kiểm tra mạng rồi thử lại.'
   }
 }

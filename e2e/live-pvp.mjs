@@ -28,7 +28,7 @@ try {
   if (await host.locator('.error').count()) throw new Error('host error: ' + await host.locator('.error').innerText())
   const code = (await host.locator('.room-code').innerText()).trim()
   log('room code', code)
-  await guest.goto(BASE + '?room=' + code)
+  await guest.goto(BASE + (BASE.includes('?') ? '&' : '?') + 'room=' + code)
   await guest.waitForTimeout(1500)
   await guest.getByRole('button', { name: /Sát thủ/ }).click()
   await guest.getByRole('button', { name: 'Vào phòng ' + code }).click()

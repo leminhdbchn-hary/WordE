@@ -3,7 +3,7 @@ import type { Course, HeroId, Level } from './game/types'
 import { QUESTIONS_PER_MATCH, heroById } from './game/rules'
 import { makeCourseMatch } from './game/questions'
 import { canSpeak } from './speech'
-import { NetSession, cleanCode } from './net'
+import { NetSession, cleanCode, preloadNet } from './net'
 import type { Msg } from './net'
 import type { PvpSetup } from './Battle'
 import { Avatar, BackButton } from './components'
@@ -28,6 +28,7 @@ export function FriendScreen({ course, level, hero, onBack, onStart }: {
   const session = useRef<NetSession | null>(null)
   const started = useRef(false)
 
+  useEffect(() => { preloadNet() }, [])
   // rời màn hình mà chưa vào trận thì đóng phòng
   useEffect(() => () => { if (!started.current) session.current?.close() }, [])
 
