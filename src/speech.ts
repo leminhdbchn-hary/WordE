@@ -1,8 +1,23 @@
-/** Đọc từ tiếng Anh bằng giọng có sẵn của máy (Web Speech API). */
+/**
+ * Đọc từ tiếng Anh. Ưu tiên file giọng thật (Kokoro, tạo sẵn trong public/audio/words),
+ * thiếu file hoặc lỗi thì dùng giọng có sẵn của máy (Web Speech API).
+ */
 let voice: SpeechSynthesisVoice | null = null
+let current: HTMLAudioElement | null = null
+const missing = new Set<string>()
 
-export function canSpeak(): boolean {
+function hasWebSpeech(): boolean {
   try { return typeof window !== 'undefined' && 'speechSynthesis' in window && typeof SpeechSynthesisUtterance !== 'undefined' } catch { return false }
+}
+function hasAudio(): boolean {
+  try { return typeof window !== 'undefined' && typeof Audio !== 'undefined' } catch { return false }
+}
+
+export function canSpeak(): boolean { return hasAudio() || hasWebSpeech() }
+
+/** Cùng quy tắc đặt tên với tts/build.py */
+export function audioSlug(text: string): string {
+  return text.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '')
 }
 
 function pickVoice() {
@@ -11,8 +26,8 @@ function pickVoice() {
     ?? voices.find((v) => v.lang.startsWith('en')) ?? null
 }
 
-export function speak(text: string, rate = 0.9) {
-  if (!canSpeak()) return
+function speakSynth(text: string, rate: number) {
+  if (!hasWebSpeech()) return
   try {
     const synth = window.speechSynthesis
     if (!voice) pickVoice()
@@ -25,6 +40,34 @@ export function speak(text: string, rate = 0.9) {
   } catch { /* trình duyệt chặn thì bỏ qua */ }
 }
 
-if (canSpeak()) {
+export function speak(text: string, rate = 0.9) {
+  const slug = audioSlug(text)
+  try { current?.pause() } catch { /* bỏ qua */ }
+  current = null
+  if (hasWebSpeech()) { try { window.speechSynthesis.cancel() } catch { /* bỏ qua */ } }
+  if (!slug || !hasAudio() || missing.has(slug)) { speakSynth(text, rate); return }
+  try {
+    const a = new Audio(`${import.meta.env.BASE_URL}audio/words/${slug}.mp3`)
+    current = a
+    let fell = false
+    const fallback = (notFound: boolean) => {
+      if (fell || current !== a) return
+      fell = true
+      if (notFound) missing.add(slug)
+      speakSynth(text, rate)
+    }
+    a.addEventListener('error', () => fallback(true))
+    const p = a.play()
+    if (p && typeof p.catch === 'function') {
+      p.catch((e: unknown) => {
+        // Bị chặn tự phát (NotAllowedError) thì giọng máy cũng sẽ bị chặn, nhưng cứ thử
+        const name = (e as { name?: string })?.name
+        if (name !== 'AbortError') fallback(name === 'NotSupportedError')
+      })
+    }
+  } catch { speakSynth(text, rate) }
+}
+
+if (hasWebSpeech()) {
   try { window.speechSynthesis.onvoiceschanged = pickVoice } catch { /* bỏ qua */ }
 }
