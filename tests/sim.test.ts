@@ -80,20 +80,31 @@ test('cân bằng: mô phỏng 2000 trận người chơi 75% đúng, trả lờ
   }
 })
 
-test('mỗi cấp công sở có 20 tình huống, mỗi trận lấy đều từ năm chủ đề', async () => {
-  const { makeCourseMatch } = await import('../src/game/questions')
+test('khóa công sở: mỗi cấp 15 tình huống × 4 câu, mỗi trận 15 tình huống khác nhau, đủ 4 dạng bài', async () => {
+  const { makeCourseMatch, chunkSentence } = await import('../src/game/questions')
+  const { workplace } = await import('../src/game/workplace')
+  const kinds = new Set<string>()
   for (const level of ['A1', 'A2', 'B1', 'B2', 'C1'] as const) {
-    const bank = makeCourseMatch('workplace', level, 20, false)
-    assert.equal(new Set(bank.map(q => q.prompt)).size, 20)
-    const questions = makeCourseMatch('workplace', level, 15, false)
-    const topics = new Map<string, number>()
-    for (const q of questions) {
-      assert.equal(q.kind, 'workplace')
-      assert.equal(q.word.level, level)
-      assert.equal(new Set(q.options).size, 4)
-      assert.ok(q.word.vi && q.options.includes(q.answer))
-      topics.set(q.word.topic, (topics.get(q.word.topic) ?? 0) + 1)
+    assert.equal(workplace[level].length, 15)
+    for (const g of workplace[level]) {
+      assert.equal(g.lines.length, 4)
+      assert.equal(new Set(g.lines.map(l => l[1])).size, 4)
+      for (const l of g.lines) assert.ok(l.every(Boolean) && l[1] !== l[4])
     }
-    assert.deepEqual([...topics.values()], [3, 3, 3, 3, 3])
+    for (let round = 0; round < 20; round++) {
+      const questions = makeCourseMatch('workplace', level, 15, true)
+      assert.equal(questions.length, 15)
+      assert.equal(new Set(questions.map(q => q.word.topic)).size, 15)
+      for (const q of questions) {
+        kinds.add(q.kind)
+        assert.ok(q.office && q.word.level === level && q.word.vi)
+        assert.ok(q.options.includes(q.answer))
+        assert.equal(new Set(q.options).size, q.options.length)
+        if (q.kind === 'polite') assert.equal(q.options.length, 2)
+        if (q.kind === 'order') assert.equal(q.chunks!.slice().sort().join('|'), chunkSentence(q.answer).slice().sort().join('|'))
+        if (q.kind === 'reply') assert.ok(q.hear)
+      }
+    }
   }
+  assert.deepEqual([...kinds].sort(), ['order', 'polite', 'reply', 'workplace'])
 })

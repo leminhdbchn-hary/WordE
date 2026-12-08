@@ -2,6 +2,8 @@ import type { Level, Question, QuestionKind, Word } from './types'
 import type { Course } from './types'
 import { workplace } from './workplace'
 import { WORDS } from './words'
+import { dueIds } from './review'
+import type { OfficeKind } from './types'
 
 const LV: Record<Level, number> = { A1: 1, A2: 2, B1: 3, B2: 4, C1: 5 }
 const parts = (w: Word) => new Set(w.vi.split(',').map((s) => s.trim()))
@@ -70,7 +72,11 @@ export function pickKind(word: Word, canSpeak: boolean, rnd = Math.random): Ques
 
 /** 80% câu ở trình độ đã chọn, 20% ở trình độ thấp hơn một bậc; không lặp từ trong một trận */
 export function makeMatch(level: Level, count: number, canSpeak = false, rnd = Math.random): Question[] {
-  const main = shuffle(WORDS.filter((w) => w.level === level), rnd)
+  const due = dueIds()
+  // từ đến hạn ôn (tối đa 5) được đưa lên đầu
+  const mainAll = shuffle(WORDS.filter((w) => w.level === level), rnd)
+  const dueWords = mainAll.filter((w) => due.has(w.word)).slice(0, 5)
+  const main = [...dueWords, ...mainAll.filter((w) => !dueWords.includes(w))]
   const lower = shuffle(WORDS.filter((w) => LV[w.level] === LV[level] - 1), rnd)
   const nLower = lower.length ? Math.round(count * 0.2) : 0
   const seen = new Set<string>()
@@ -85,15 +91,65 @@ export function makeMatch(level: Level, count: number, canSpeak = false, rnd = M
   return shuffle(pick, rnd).map((w) => makeQuestion(w, pickKind(w, canSpeak, rnd), rnd))
 }
 
+/** Phần đọc thành tiếng của câu người kia nói (bỏ phần mô tả trong ngoặc) */
+export function spoken(hear: string): string {
+  return hear.replace(/\([^)]*\)/g, '').trim()
+}
+
+/** Chia câu thành 3–6 cụm từ để sắp xếp */
+export function chunkSentence(sentence: string): string[] {
+  const words = sentence.split(/\s+/).filter(Boolean)
+  if (words.length <= 3) return words
+  const n = Math.max(3, Math.min(6, Math.round(words.length / 2)))
+  const out: string[] = []
+  let i = 0
+  for (let k = 0; k < n; k++) {
+    const size = Math.round((words.length - i) / (n - k))
+    out.push(words.slice(i, i + size).join(' '))
+    i += size
+  }
+  return out.filter(Boolean)
+}
+
+function pickOfficeKind(audio: boolean, rnd: () => number): OfficeKind {
+  const kinds: [OfficeKind, number][] = [['workplace', 3], ['polite', 2], ['order', 2]]
+  if (audio) kinds.push(['reply', 3])
+  const total = kinds.reduce((s, [, w]) => s + w, 0)
+  let r = rnd() * total
+  for (const [k, w] of kinds) { if ((r -= w) < 0) return k }
+  return 'workplace'
+}
+
 export function makeCourseMatch(course: Course, level: Level, count: number, audio: boolean, rnd = Math.random): Question[] {
   if (course === 'general') return makeMatch(level, count, audio, rnd)
-  const groups = workplace[level].map(({ topic, lines }) =>
-    shuffle(lines, rnd).map(([prompt, answer, vi]): Question => ({
-      kind: 'workplace', prompt, answer, options: shuffle(lines.map(line => line[1]), rnd),
-      word: { word: answer, vi, topic, level },
-    }))
-  )
-  // Sample evenly across situations before shuffling their order in the match.
-  const rounds = groups[0].flatMap((_, i) => shuffle(groups.map(group => group[i]), rnd))
-  return shuffle(rounds.slice(0, count), rnd)
+  const due = dueIds()
+  // mỗi tình huống một câu, ưu tiên câu đến hạn ôn; tình huống có câu cần ôn lên trước
+  const picks = shuffle(workplace[level], rnd).map((g) => {
+    const dl = g.lines.filter((l) => due.has(l[1]))
+    const line = dl.length ? dl[0] : g.lines[Math.floor(rnd() * g.lines.length)]
+    return { g, line, due: dl.length > 0 }
+  })
+  picks.sort((a, b) => Number(b.due) - Number(a.due))
+  const qs = picks.slice(0, count).map(({ g, line }): Question => {
+    const [situation, answer, vi, hear, blunt] = line
+    const base = { office: true, answer, can: g.can, word: { word: answer, vi, topic: g.topic, level } }
+    let kind = pickOfficeKind(audio, rnd)
+    if (kind === 'reply' && !spoken(hear)) kind = 'workplace'
+    const all = shuffle(g.lines.map((l) => l[1]), rnd)
+    switch (kind) {
+      case 'reply': return { ...base, kind, prompt: hear, hear, options: all }
+      case 'polite': return { ...base, kind, prompt: situation, options: shuffle([answer, blunt], rnd) }
+      case 'order': {
+        const chunks = chunkSentence(answer)
+        let mixed = shuffle(chunks, rnd)
+        for (let t = 0; t < 5 && mixed.join(' ') === answer; t++) mixed = shuffle(chunks, rnd)
+        // đáp án sai dùng cho máy và để hiện khi lộ đáp án
+        const wrong = new Set<string>()
+        for (let t = 0; t < 20 && wrong.size < 3; t++) { const w = shuffle(chunks, rnd).join(' '); if (w !== answer) wrong.add(w) }
+        return { ...base, kind, prompt: situation, chunks: mixed, options: [answer, ...wrong] }
+      }
+      default: return { ...base, kind: 'workplace', prompt: situation, options: all }
+    }
+  })
+  return shuffle(qs, rnd)
 }

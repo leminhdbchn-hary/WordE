@@ -13,6 +13,17 @@ const mk = async (tag) => {
   p.on('websocket', (ws) => { log(tag, 'websocket', ws.url()); ws.on('close', () => log(tag, 'ws closed', ws.url())); ws.on('socketerror', (e) => log(tag, 'ws error', e)) })
   return p
 }
+// câu trắc nghiệm hoặc câu sắp xếp (bấm các cụm từ theo thứ tự đang hiện)
+const LIVE = 'button.answer:not([disabled]), .order-pool .chip-word:not([disabled])'
+async function answer(p, n) {
+  if (await p.locator('.order').count()) {
+    const k = await p.locator('.order-pool .chip-word').count()
+    for (let j = 0; j < k; j++) { const b = p.locator('.order-pool .chip-word:not([disabled])').first(); if (await b.count()) await b.click() }
+  } else {
+    const opts = p.locator('button.answer:not([disabled])')
+    await opts.nth(n % await opts.count()).click()
+  }
+}
 let ok = false
 try {
   const host = await mk('HOST'), guest = await mk('GUEST')
@@ -40,15 +51,15 @@ try {
   await host.locator('.battle').waitFor({ timeout: 20000 })
   log('both in battle after', Date.now() - t0, 'ms')
   for (let r = 0; r < ROUNDS; r++) {
-    await host.locator('button.answer:not([disabled])').first().waitFor({ timeout: 30000 })
-    await guest.locator('button.answer:not([disabled])').first().waitFor({ timeout: 30000 })
+    await host.locator(LIVE).first().waitFor({ timeout: 40000 })
+    await guest.locator(LIVE).first().waitFor({ timeout: 40000 })
     const read = async () => [await host.locator('.question').innerText(), await guest.locator('.question').innerText()]
     let [qh, qg] = await read()
     if (qh !== qg) { await host.waitForTimeout(400); [qh, qg] = await read() } // đọc lại nếu đang lúc chuyển câu
     const same = qh === qg
     if (!same) log('host question:', JSON.stringify(qh), '| guest question:', JSON.stringify(qg))
-    await host.locator('button.answer:not([disabled])').nth(r % 4).click()
-    await guest.locator('button.answer:not([disabled])').nth((r + 1) % 4).click()
+    await answer(host, r)
+    await answer(guest, r + 1)
     await host.waitForTimeout(800)
     const hp = (p) => p.locator('.duel-hud').innerText().then((t) => t.replace(/\s+/g, ' '))
     log('round', r + 1, 'same question:', same, '| host:', await hp(host), '| guest:', await hp(guest))

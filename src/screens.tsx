@@ -6,6 +6,7 @@ import { BackButton } from './components'
 import type { MatchSummary } from './Battle'
 import { CHARACTERS } from './arena3d/characters'
 import { canSpeak, speak } from './speech'
+import { ShadowPanel } from './Shadow'
 
 export function LevelScreen({ course, onCourse, initial, onNext }: { course: Course; onCourse: (c: Course) => void; initial: Level; onNext: (l: Level) => void }) {
   const [picked, setPicked] = useState<Level>(initial)
@@ -124,6 +125,8 @@ export function ResultScreen({ hero, s, onReplay, onHome, rematch }: { hero: Her
           ))}
         </div>
       </details>}
+      {s.mistakes.length > 0 && <p className="muted review-note">Các câu sai sẽ được hỏi lại trong trận của ngày mai, rồi sau 3 và 7 ngày nếu bạn trả lời đúng.</p>}
+      {s.practice && <ShadowPanel lines={s.practice} />}
       <div className="stack push">
         {rematch ?? <button type="button" className="primary" onClick={onReplay}>{s.vs ? 'Tạo phòng mới' : 'Đấu lại'}</button>}
         <button type="button" className="secondary" onClick={onHome}>Đổi trình độ</button>

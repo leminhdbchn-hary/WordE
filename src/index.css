@@ -339,3 +339,29 @@ h1 { margin: 0; font-size: 36px; font-weight: 800; }
 .sprite-arena .fighter:last-child .battle-sprite:has(.guard-pose) img { animation-delay:-.6s; }
 @keyframes readyGuard { 24% { visibility:visible; } 76% { visibility:hidden; } }
 @keyframes readyBase { 24% { visibility:hidden; } 76% { visibility:visible; } }
+
+/* Khóa công sở: nghe và đáp, chọn câu lịch sự, sắp xếp câu */
+.hear-line { display: flex; align-items: center; gap: 10px; justify-content: center; margin: 4px auto 0; padding: 8px 12px; border: 2px solid #c9d2ea; border-radius: 12px; background: #fff; color: var(--bg); font: inherit; font-size: 16px; font-weight: 700; font-style: italic; cursor: pointer; text-align: left; }
+.hear-line svg { flex: none; color: #3f5fb8; }
+.grid2.answers.two { grid-template-columns: 1fr; }
+.order { display: flex; flex-direction: column; gap: 10px; }
+.order-line { min-height: 58px; padding: 8px; border-radius: 14px; border: 2px dashed var(--line); background: var(--card); display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.order-line.right { border-style: solid; border-color: var(--green); background: #1F5A4A; }
+.order-line.wrong { border-style: solid; border-color: var(--red); background: #5A2A2A; }
+.order-hint { color: var(--muted); font-size: 13px; padding: 0 6px; }
+.order-pool { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; }
+.chip-word { padding: 9px 13px; border-radius: 12px; border: 2px solid var(--line); background: var(--card2); color: var(--text); font: inherit; font-size: 15px; font-weight: 600; cursor: pointer; }
+.chip-word.placed { background: var(--text); color: var(--bg); border-color: var(--text); }
+.chip-word:disabled { cursor: default; }
+.order-answer { margin: 0; padding: 8px 12px; border-radius: 12px; background: #1F5A4A; color: var(--text); font-weight: 600; }
+.order-answer.dim { background: transparent; color: var(--muted); }
+.review-note { font-size: 13px; text-align: center; }
+.shadow-row { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: 10px; border-radius: 12px; background: var(--card); }
+.shadow-row .mistake-text { flex: 1 1 220px; display: flex; flex-direction: column; gap: 2px; }
+.shadow-row .mistake-text span { color: var(--muted); font-size: 13px; }
+.shadow-btns { display: flex; gap: 6px; align-items: center; }
+.shadow-btns .icon-btn { width: 40px; height: 40px; background: var(--card2); color: var(--text); }
+.shadow-btns .rec.on { background: var(--red); color: var(--bg); animation: pulse 1s infinite; }
+.shadow-compare { padding: 9px 12px; border-radius: 12px; border: 2px solid var(--gold); background: transparent; color: var(--gold); font: inherit; font-weight: 700; cursor: pointer; }
+.shadow-tip { font-size: 13px; margin: 6px 0 8px; }
+@keyframes pulse { 50% { opacity: .6 } }

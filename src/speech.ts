@@ -48,8 +48,8 @@ export function stopSpeaking() {
 }
 
 /** Câu tiếng Anh đầy đủ nên đọc khi hiện đáp án */
-export function revealText(q: { kind: string; answer: string; word: { word: string; example?: string } }): string {
-  if (q.kind === 'workplace') return q.answer
+export function revealText(q: { kind: string; answer: string; office?: boolean; word: { word: string; example?: string } }): string {
+  if (q.office) return q.answer
   if (q.kind === 'fill' && q.word.example) return q.word.example
   return q.word.word
 }
@@ -84,4 +84,17 @@ export function speak(text: string, rate = 0.8) {
 
 if (hasWebSpeech()) {
   try { window.speechSynthesis.onvoiceschanged = pickVoice } catch { /* bỏ qua */ }
+}
+
+/** Đọc và chờ đọc xong (dùng khi cần phát nối tiếp, ví dụ so sánh với giọng ghi âm) */
+export function speakAndWait(text: string): Promise<void> {
+  speak(text)
+  const a = current
+  return new Promise((resolve) => {
+    if (!a) { setTimeout(resolve, 600 + text.length * 70); return }
+    const done = () => resolve()
+    a.addEventListener('ended', done, { once: true })
+    a.addEventListener('error', () => setTimeout(done, 600 + text.length * 70), { once: true })
+    a.addEventListener('pause', done, { once: true })
+  })
 }

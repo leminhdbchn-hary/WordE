@@ -4,8 +4,17 @@ export interface Word { word: string; pos: Pos; vi: string; level: Level; topic:
 
 export type Course = 'workplace' | 'general'
 export type QuestionKind = 'en-vi' | 'vi-en' | 'fill' | 'listen'
+export type OfficeKind = 'workplace' | 'reply' | 'polite' | 'order'
 export interface Question {
-  kind: QuestionKind | 'workplace'
+  kind: QuestionKind | OfficeKind
+  /** câu thuộc khóa giao tiếp công sở */
+  office?: boolean
+  /** câu người kia nói trước (dạng nghe và đáp) */
+  hear?: string
+  /** các cụm từ cần sắp xếp (dạng sắp xếp câu) */
+  chunks?: string[]
+  /** mục tiêu can-do CEFR của tình huống */
+  can?: string
   word: Pick<Word, 'word' | 'vi' | 'level' | 'topic'>
   prompt: string
   options: string[]
