@@ -53,9 +53,9 @@ try {
   for (let r = 0; r < ROUNDS; r++) {
     await host.locator(LIVE).first().waitFor({ timeout: 40000 })
     await guest.locator(LIVE).first().waitFor({ timeout: 40000 })
-    const read = async () => [await host.locator('.question').innerText(), await guest.locator('.question').innerText()]
+    const read = async () => [await host.locator('.duel-progress b').innerText() + ' ' + await host.locator('.question').innerText(), await guest.locator('.duel-progress b').innerText() + ' ' + await guest.locator('.question').innerText()]
     let [qh, qg] = await read()
-    if (qh !== qg) { await host.waitForTimeout(400); [qh, qg] = await read() } // đọc lại nếu đang lúc chuyển câu
+    for (let t = 0; t < 4 && qh !== qg; t++) { log('reread', JSON.stringify(qh), '|', JSON.stringify(qg)); await host.waitForTimeout(600); [qh, qg] = await read() } // đọc lại nếu đang lúc chuyển câu
     const same = qh === qg
     if (!same) log('host question:', JSON.stringify(qh), '| guest question:', JSON.stringify(qg))
     await answer(host, r)
