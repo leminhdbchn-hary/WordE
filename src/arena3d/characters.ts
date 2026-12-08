@@ -93,7 +93,7 @@ export const WIZARD_2D: CharacterModel = { ...NONE, sprite: { url: 'sprites/wiza
 
 export const CHARACTERS: Record<Skin, CharacterModel> = {
   // Hiệp sĩ Lá Chắn: ảnh 2D của Minh, lao lên chém
-  knight: { ...NONE, sprite: { url: 'sprites/knight.webp', height: FIGHTER_HEIGHT * 0.95, hand: [0.06, 0.16] }, lunge: 0.9, impactMs: { attack: 340, special: 520 }, fx: '#ffd36b' },
+  knight: { ...NONE, sprite: { url: 'sprites/knight', poses: true, height: H, hand: [0.60, 0.53] }, lunge: 0.9, impactMs: { attack: 340, special: 520 }, fx: '#ffd36b' },
   // Sát thủ Áo Choàng: bộ tư thế của Minh, lao lên chém dao
   axe: { ...NONE, sprite: { url: 'sprites/assassin', poses: true, height: H, hand: [0.15, 0.25] }, lunge: 0.95, impactMs: { attack: 360, special: 560 }, fx: '#c99bff' },
   // Phù thủy Tím (Phù thủy rừng): bộ tư thế của Minh, ra chưởng lá xanh

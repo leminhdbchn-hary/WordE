@@ -189,3 +189,4 @@ h1 { margin: 0; font-size: 36px; font-weight: 800; }
 .duel-hud .hp,.duel-header h1 { border:1.5px solid #d7ad62; border-radius:13px; background:linear-gradient(150deg,#283758,#111c35); box-shadow:inset 0 1px 0 #fae2a84d; }
 .duel-header h1 { padding:2px 20px; border-radius:999px; }
 .word-audio { display:grid; place-items:center; }
+.avatar.portrait { object-fit:cover; background:radial-gradient(ellipse at 50% 55%,#405679,#132038 80%); border:1.5px solid #cba463; }

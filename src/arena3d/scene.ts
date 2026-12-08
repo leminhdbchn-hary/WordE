@@ -311,7 +311,7 @@ class Fighter3D {
       if (sp.mat.map !== sp.poses[want]) { sp.mat.map = sp.poses[want]; sp.mat.needsUpdate = true }
       pose.lean *= this.sMove === 'death' ? 1 : 0.45
     }
-    // ảnh dang tay chữ T (hiệp sĩ) thì đứng lùi vào giữa một chút để không bị cắt mép trên điện thoại
+    // ảnh đơn rộng thì đứng lùi vào giữa một chút để không bị cắt mép trên điện thoại
     const IN = sp.poses ? 0 : 0.25
     sp.body.position.set(dir * (pose.dx + IN), pose.dy, 0)
     sp.body.rotation.z = -dir * pose.lean
