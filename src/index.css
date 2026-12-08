@@ -365,3 +365,6 @@ h1 { margin: 0; font-size: 36px; font-weight: 800; }
 .shadow-compare { padding: 9px 12px; border-radius: 12px; border: 2px solid var(--gold); background: transparent; color: var(--gold); font: inherit; font-weight: 700; cursor: pointer; }
 .shadow-tip { font-size: 13px; margin: 6px 0 8px; }
 @keyframes pulse { 50% { opacity: .6 } }
+.battle-sprite .impact-trail { position:absolute; left:52%; top:22%; width:80%; z-index:2; visibility:hidden; pointer-events:none; }
+.battle-sprite .trail-monster-green { top:55%; }
+.battle-sprite .trail-monster-purple { top:9%; }

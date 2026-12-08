@@ -4,6 +4,8 @@ import { makeCourseMatch, shuffle, spoken } from './game/questions'
 import { QUESTIONS_PER_MATCH, REVEAL_MS, SECONDS_PER_QUESTION, heroById } from './game/rules'
 import { canSpeak, revealText, speak, stopSpeaking } from './speech'
 import { recordResult } from './game/review'
+import { AttackSprite } from './arena3d/AttackSprite'
+import { strikeTiming } from './arena3d/attackMotion'
 import { OrderBuilder } from './OrderBuilder'
 import { botAnswer, finalScore, newFighter, outcome, resolveRound, castSpecial } from './game/engine'
 import type { HitEvent, Outcome } from './game/engine'
@@ -43,13 +45,11 @@ function BattleSprite({ skin, action, won, lost, shield }: { skin: Skin; action:
   const sprite = CHARACTERS[skin].sprite
   if (!sprite) return <Avatar hero={skin.startsWith('monster-') ? 'mage' : skin as HeroId} size={92} />
   const base = import.meta.env.BASE_URL + sprite.url
-  const attacking = !won && !lost && action.startsWith('lunge')
-  const pose = lost ? 'defeat' : won ? 'victory' : attacking ? 'charge' : action === 'shake' ? 'hit' : 'idle'
+  const attacking = !won && !lost && action.startsWith('strike')
+  const pose = lost ? 'defeat' : won ? 'victory' : attacking ? 'charge' : action.startsWith('hit-') ? 'hit' : 'idle'
   return <span style={{ '--ready-period': FOOTWORK[skin].period + 's' } as React.CSSProperties} className={'battle-sprite' + (shield ? ' has-shield' : '')}>
-    <img src={base + '-' + pose + '.webp'} alt="" />
+    {attacking ? <AttackSprite key={action} skin={skin} move={action.includes('special') ? 'special' : 'attack'} /> : <img src={base + '-' + pose + '.webp'} alt="" />}
     {pose === 'idle' && <img className="guard-pose" style={{ animationDuration: FOOTWORK[skin].period + 's' }} src={base + '-guard.webp'} alt="" />}
-    {attacking && <img className="signature-fx" src={import.meta.env.BASE_URL + 'fx/strike-' + skin + '.webp'} alt="" />}
-    {attacking && <img className="release-pose" src={base + '-attack.webp'} alt="" />}
   </span>
 }
 
@@ -116,17 +116,27 @@ export default function Battle({ course, level, hero, botLevel, pvp, onDone, onQ
         const id = ++fxId.current
         const text = e.blocked ? 'Chặn!' : e.amount ? `−${e.amount}${e.label ? ' ' + e.label : ''}` : e.label
         setFx((f) => [...f, { id, target, text, kind: e.amount ? 'dmg' : 'info' }])
-        if (e.amount || e.blocked) setAnim(e.by === 'me' ? { me: 'lunge-r', bot: 'shake' } : { me: 'shake', bot: 'lunge-l' })
         const isSpecial = e.label.endsWith('!') && e.label !== 'Combo!' && e.label !== 'Khiên chặn!'
         if (e.label === 'Giơ khiên!') arena.current?.play(e.by, 'special')
         else if (e.amount || e.blocked) {
-          arena.current?.strike(e.by, isSpecial ? 'special' : 'attack', !!e.amount)
+          const move = isSpecial ? 'special' : 'attack'
+          const timing = strikeTiming(e.by === 'me' ? hero : botSkin, move)
+          const action = 'strike-' + move + '-' + id
+          setAnim(prev => ({ ...prev, [e.by]: action }))
+          const other = e.by === 'me' ? 'bot' : 'me'
+          if (e.amount) setTimeout(() => {
+            const hit = 'hit-' + id
+            setAnim(prev => ({ ...prev, [other]: hit }))
+            setTimeout(() => setAnim(prev => prev[other] === hit ? { ...prev, [other]: '' } : prev), 380)
+          }, timing.impact * 1000)
+          setTimeout(() => setAnim(prev => prev[e.by] === action ? { ...prev, [e.by]: '' } : prev),
+            Math.max(timing.end, timing.impact + .05) * 1000)
+          arena.current?.strike(e.by, move, !!e.amount)
         }
-        setTimeout(() => setAnim({ me: '', bot: '' }), 450)
         setTimeout(() => setFx((f) => f.filter((x) => x.id !== id)), 1100)
       }, i * 380)
     })
-  }, [])
+  }, [hero, botSkin])
 
   const finishMatch = useCallback((me: Fighter, bot: Fighter, asked: number, leftEarly = false) => {
     if (ended.current) return

@@ -4,6 +4,7 @@ import type { GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js'
 import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js'
 import { CHARACTERS, FOOTWORK, POSES, type CharacterModel, type Pose, type Skin } from './characters'
 import type { Move } from './characters'
+import { sampleStrike, strikeTiming } from './attackMotion'
 import { Vfx } from './vfx'
 
 export type Side = 'me' | 'bot'
@@ -34,40 +35,9 @@ const SPRITE_DUR: Record<Move, number> = { idle: 0, attack: 0.8, special: 1.1, h
 const ease = (k: number) => k * k * (3 - 2 * k)
 const seg = (t: number, a: number, b: number) => Math.min(1, Math.max(0, (t - a) / (b - a)))
 
-/**
- * Tư thế nhân vật 2D tại thời điểm t (giây) của chuyển động.
- * dx: tiến về phía đối thủ, dy: nhảy lên, lean: nghiêng về phía đối thủ (radian), sx/sy: co giãn.
- */
-/** Thời lượng đòn đánh: tụ lực tới lúc trúng, giữ thế (chiêu đặc biệt giữ lâu hơn), rồi về chỗ */
-const HOLD: Partial<Record<Move, number>> = { attack: 0.12, special: 0.45 }
-/** Thời gian bay (giây) của cầu chưởng và chiêu đặc biệt — chậm để nhìn rõ */
-const FLY_ATTACK = 0.65
-const FLY_SPECIAL = 1.3
-function moveDur(move: Move, impact: number) {
-  return move === 'attack' || move === 'special' ? impact + HOLD[move]! + 0.33 : SPRITE_DUR[move]
-}
-
-function spritePose(move: Move, t: number, lunge: number, impact: number) {
+function spritePose(move: Move, t: number) {
   const p = { dx: 0, dy: 0, lean: 0, sx: 1, sy: 1 }
   switch (move) {
-    case 'attack': case 'special': {
-      const big = move === 'special'
-      const dur = moveDur(move, impact)
-      const wind = Math.max(0.2, impact - 0.2) // tụ lực: ngả người ra sau
-      const back = ease(seg(t, 0, wind)) * (1 - seg(t, wind, impact))
-      const go = ease(seg(t, wind, impact)) * (1 - ease(seg(t, impact + HOLD[move]!, dur)))
-      // run nhẹ khi đang tụ lực
-      p.dx += Math.sin(t * 55) * 0.012 * back
-      p.dx = -0.15 * back + lunge * go
-      p.lean = -0.16 * back + (big ? 0.32 : 0.24) * go
-      p.sy = 1 - 0.06 * back + 0.05 * go; p.sx = 1 + 0.05 * back
-      if (big) {
-        p.dy = Math.sin(Math.PI * seg(t, 0.05, impact + 0.1)) * 0.45
-        const pulse = Math.sin(Math.PI * seg(t, 0, dur)) * 0.12
-        p.sx += pulse; p.sy += pulse
-      }
-      break
-    }
     case 'hit': {
       const k = seg(t, 0, SPRITE_DUR.hit)
       const kb = Math.sin(Math.PI * Math.min(1, k * 1.6)) * (1 - k * 0.4)
@@ -211,7 +181,7 @@ class Fighter3D {
     if (hasPoses) {
       const list = await Promise.all(POSES.map((pose) => {
         const archived = url === 'sprites/wizard'
-        const file = archived && pose === 'guard' ? 'idle' : archived && pose === 'defeat' ? 'hit' : pose
+        const file = archived && (pose === 'guard' || pose === 'recover') ? 'idle' : archived && pose === 'defeat' ? 'hit' : pose
         return loadTex(`${url}-${file}.webp`)
       }))
       poses = Object.fromEntries(POSES.map((p, i) => [p, list[i]])) as Record<Pose, THREE.Texture>
@@ -278,18 +248,8 @@ class Fighter3D {
     this.current = next
   }
 
-  /** Lúc tung chiêu ra khỏi tay (giây): nhân vật phép tung sớm để chưởng bay chậm tới đối thủ */
-  releaseAt(move: Move, impact: number) {
-    if (!this.cfg?.projectile) return Math.max(0.12, impact - 0.12)
-    return Math.max(0.2, impact - (move === 'special' ? FLY_SPECIAL : FLY_ATTACK))
-  }
-
-  private poseFor(move: Move, t: number, impact: number, dur: number): Pose {
+  private poseFor(move: Move, t: number): Pose {
     switch (move) {
-      case 'attack': case 'special': {
-        const release = this.releaseAt(move, impact)
-        return t < release ? 'charge' : t < dur - 0.18 ? 'attack' : 'idle'
-      }
       case 'hit': return t < 0.45 ? 'hit' : 'idle'
       case 'death': return 'defeat'
       case 'victory': return 'victory'
@@ -300,16 +260,16 @@ class Fighter3D {
   private updateSprite(dt: number) {
     const sp = this.sprite!
     this.sT += dt
-    const imp = (this.cfg?.impactMs?.[this.sMove === 'special' ? 'special' : 'attack'] ?? 330) / 1000
-    const dur = moveDur(this.sMove, imp)
-    if (dur && this.sT >= dur && this.sMove !== 'death') { this.sMove = this.locked ? this.sMove : 'idle'; if (this.sMove === 'idle') this.sT = 0 }
-    const impact = (this.cfg?.impactMs?.[this.sMove === 'special' ? 'special' : 'attack'] ?? 330) / 1000
-    // dáng lao/đẩy tay theo lúc tung chiêu
-    const pose = spritePose(this.sMove, this.sMove === 'death' ? Math.min(this.sT, dur) : this.sT, this.cfg?.lunge ?? 1, this.releaseAt(this.sMove, impact))
+    const move = this.sMove
+    const attacking = move === 'attack' || move === 'special'
+    const dur = attacking ? strikeTiming(this.skin, move).end : SPRITE_DUR[move]
+    if (dur && this.sT >= dur && !this.locked) { this.sMove = 'idle'; this.sT = 0 }
+    const strike = attacking && this.sMove === move ? sampleStrike(this.skin, move, this.sT) : undefined
+    const pose = strike ?? spritePose(this.sMove, this.sT)
     const dir = this.side === 'me' ? 1 : -1
     if (sp.poses) {
       // đổi ảnh tư thế theo động tác; ảnh đã có dáng nên nghiêng người nhẹ hơn
-      let want = this.poseFor(this.sMove, this.sT, impact, dur)
+      let want = strike?.frame ?? this.poseFor(this.sMove, this.sT)
       if (this.sMove === 'idle' && !this.reducedMotion.matches) {
         const { period, stride, dip } = FOOTWORK[this.skin]
         const cycle = this.sT / period + (this.side === 'bot' ? 0.16 : 0)
@@ -459,10 +419,10 @@ export class ArenaScene {
     me.play(move)
     const skin = me.skin
     const big = move === 'special'
-    const impact = me.cfg?.impactMs?.[move] ?? 340
+    const timing = strikeTiming(skin, move)
     const ranged = !!me.cfg?.projectile
-    const flight = ranged ? (big ? FLY_SPECIAL : FLY_ATTACK) * 1000 : 120
-    const lead = Math.max(0, impact - flight)
+    const flight = timing.flight * 1000
+    const lead = timing.release * 1000
     const color = me.cfg?.projectile ?? me.cfg?.fx ?? '#ffd36b'
     const dir = side === 'me' ? 1 : -1
     const origin = () => {

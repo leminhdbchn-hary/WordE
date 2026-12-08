@@ -13,8 +13,8 @@ import type { HeroId } from '../game/types'
 export type Move = 'idle' | 'attack' | 'hit' | 'death' | 'victory' | 'special'
 
 /** Bộ tư thế 2D: mỗi tư thế là một ảnh "<tên>-<tư thế>.webp" */
-export type Pose = 'idle' | 'charge' | 'attack' | 'hit' | 'victory' | 'defeat' | 'guard'
-export const POSES: Pose[] = ['idle', 'charge', 'attack', 'hit', 'victory', 'defeat', 'guard']
+export type Pose = 'idle' | 'charge' | 'attack' | 'hit' | 'victory' | 'defeat' | 'guard' | 'recover'
+export const POSES: Pose[] = ['idle', 'charge', 'attack', 'hit', 'victory', 'defeat', 'guard', 'recover']
 
 /** Nhân vật 2D: ảnh nền trong suốt; chuyển động do code tạo ra, có bộ tư thế thì đổi ảnh theo động tác */
 export interface Sprite2D {
