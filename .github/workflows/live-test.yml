@@ -19,4 +19,7 @@ jobs:
       - name: Brokers reachable
         run: |
           for h in broker.emqx.io:8084 broker.hivemq.com:8884; do timeout 8 bash -c "</dev/tcp/${h%:*}/${h#*:}" && echo "$h ok" || echo "$h FAIL"; done
+      - name: Word audio served
+        run: |
+          for w in apple birthday beautiful; do curl -fsS -o /dev/null -w "$w %{http_code} %{content_type} %{size_download}B\n" https://leminhdbchn-hary.github.io/WordE/audio/words/$w.mp3; done
       - run: node e2e/live-pvp.mjs https://leminhdbchn-hary.github.io/WordE/ 4
