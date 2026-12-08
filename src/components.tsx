@@ -12,7 +12,6 @@ const ICONS: Record<HeroId, string> = {
 const FACES: Partial<Record<HeroId, { url: string; x: number; y: number; zoom: number }>> = {
   knight: { url: 'sprites/knight.webp', x: 46, y: 14, zoom: 300 },
   ninja: { url: 'sprites/witch.webp', x: 52, y: 8, zoom: 290 },
-  mage: { url: 'sprites/wizard.webp', x: 52, y: 17, zoom: 270 },
 }
 
 export function Avatar({ hero, size = 72, className = '' }: { hero: HeroId; size?: number; className?: string }) {

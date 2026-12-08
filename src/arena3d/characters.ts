@@ -63,17 +63,20 @@ const MIXAMO_CLIPS: Record<Move, string> = {
 
 const NONE = { url: '', clips: ROBOT_CLIPS, scale: 1 }
 
+/** Mô hình 3D pháp sư (Meshy + Mixamo) */
+export const MAGE_3D: CharacterModel = { url: 'models/mage.glb.txt', clips: MIXAMO_CLIPS, scale: 1.35, brightness: 1.1,
+  lunge: 0.3, speed: { attack: 1.3, special: 1.35, hit: 1.25, victory: 1 },
+  impactMs: { attack: 600, special: 1000 }, projectile: '#7ff0ff' }
+
+/** Ông pháp sư râu trắng 2D (ảnh của Minh) — đang cất, muốn dùng thì gán vào `mage` ở dưới */
+export const WIZARD_2D: CharacterModel = { ...NONE, sprite: { url: 'sprites/wizard.webp', height: 1.8, hand: [0.052, 0.22], palm: [0.965, 0.43] }, lunge: 0.35, impactMs: { attack: 680, special: 1000 }, projectile: '#8f7bff' }
+
 export const CHARACTERS: Record<HeroId, CharacterModel> = {
   // Hiệp sĩ Lá Chắn: ảnh 2D của Minh, lao lên chém
   knight: { ...NONE, sprite: { url: 'sprites/knight.webp', height: 1.6, hand: [0.06, 0.16] }, lunge: 0.9, impactMs: { attack: 340, special: 520 }, fx: '#ffd36b' },
   axe: { url: 'models/robot.glb.txt', clips: ROBOT_CLIPS, scale: 0.5, tint: { material: 'Main', color: '#FF8A65' } },
   // Phù thủy Tím: ảnh 2D của Minh, bắn phép
   ninja: { ...NONE, sprite: { url: 'sprites/witch.webp', height: 1.75, hand: [0.035, 0.28], palm: [0.96, 0.45] }, lunge: 0.35, impactMs: { attack: 640, special: 950 }, projectile: '#e48bff' },
-  // Pháp sư Tinh Tú: ảnh 2D của Minh, bắn phép
-  mage: { ...NONE, sprite: { url: 'sprites/wizard.webp', height: 1.8, hand: [0.052, 0.22], palm: [0.965, 0.43] }, lunge: 0.35, impactMs: { attack: 680, special: 1000 }, projectile: '#8f7bff' },
+  // Pháp sư Tinh Tú: mô hình 3D của Minh (Meshy + Mixamo)
+  mage: MAGE_3D,
 }
-
-/** Mô hình 3D pháp sư (Meshy + Mixamo) — giữ lại, muốn dùng thì gán vào `mage` ở trên */
-export const MAGE_3D: CharacterModel = { url: 'models/mage.glb.txt', clips: MIXAMO_CLIPS, scale: 1.35, brightness: 1.1,
-  lunge: 0.3, speed: { attack: 1.3, special: 1.35, hit: 1.25, victory: 1 },
-  impactMs: { attack: 600, special: 1000 }, projectile: '#7ff0ff' }
