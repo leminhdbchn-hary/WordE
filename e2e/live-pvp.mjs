@@ -30,7 +30,7 @@ try {
   log('room code', code)
   await guest.goto(BASE + '?room=' + code)
   await guest.waitForTimeout(1500)
-  await guest.getByRole('button', { name: /Chiến binh/ }).click()
+  await guest.getByRole('button', { name: /Sát thủ/ }).click()
   await guest.getByRole('button', { name: 'Vào phòng ' + code }).click()
   await guest.getByLabel('Tên của bạn').fill('Guest')
   const t0 = Date.now()
