@@ -5,6 +5,7 @@ import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js
 import type { HeroId } from '../game/types'
 import { CHARACTERS, type CharacterModel } from './characters'
 import type { Move } from './characters'
+import { Vfx } from './vfx'
 
 export type Side = 'me' | 'bot'
 const ONE_SHOT: Move[] = ['attack', 'hit', 'special']
@@ -38,6 +39,12 @@ const seg = (t: number, a: number, b: number) => Math.min(1, Math.max(0, (t - a)
  * Tư thế nhân vật 2D tại thời điểm t (giây) của chuyển động.
  * dx: tiến về phía đối thủ, dy: nhảy lên, lean: nghiêng về phía đối thủ (radian), sx/sy: co giãn.
  */
+/** Thời lượng đòn đánh: tụ lực tới lúc trúng, giữ thế (chiêu đặc biệt giữ lâu hơn), rồi về chỗ */
+const HOLD: Partial<Record<Move, number>> = { attack: 0.12, special: 0.45 }
+function moveDur(move: Move, impact: number) {
+  return move === 'attack' || move === 'special' ? impact + HOLD[move]! + 0.33 : SPRITE_DUR[move]
+}
+
 function spritePose(move: Move, t: number, lunge: number, impact: number) {
   const p = { dx: 0, dy: 0, lean: 0, sx: 1, sy: 1 }
   const breathe = Math.sin(t * 2.4)
@@ -47,10 +54,12 @@ function spritePose(move: Move, t: number, lunge: number, impact: number) {
       break
     case 'attack': case 'special': {
       const big = move === 'special'
-      const dur = SPRITE_DUR[move]
-      const wind = 0.2
+      const dur = moveDur(move, impact)
+      const wind = Math.max(0.2, impact - 0.2) // tụ lực: ngả người ra sau
       const back = ease(seg(t, 0, wind)) * (1 - seg(t, wind, impact))
-      const go = ease(seg(t, wind, impact)) * (1 - ease(seg(t, impact + 0.12, dur)))
+      const go = ease(seg(t, wind, impact)) * (1 - ease(seg(t, impact + HOLD[move]!, dur)))
+      // run nhẹ khi đang tụ lực
+      p.dx += Math.sin(t * 55) * 0.012 * back
       p.dx = -0.15 * back + lunge * go
       p.lean = -0.16 * back + (big ? 0.32 : 0.24) * go
       p.sy = 1 - 0.06 * back + 0.05 * go; p.sx = 1 + 0.05 * back
@@ -110,7 +119,7 @@ class Fighter3D {
   lunge = 0
 
   // nhân vật 2D
-  sprite?: { rig: THREE.Group; body: THREE.Group; mat: THREE.MeshBasicMaterial; shadow: THREE.Mesh }
+  sprite?: { rig: THREE.Group; body: THREE.Group; plane: THREE.Mesh; mat: THREE.MeshBasicMaterial; shadow: THREE.Mesh; height: number; hand: THREE.Vector3; palm: THREE.Vector3 }
   sMove: Move = 'idle'
   sT = 0
 
@@ -126,7 +135,7 @@ class Fighter3D {
   async init(hero: HeroId) {
     const cfg = CHARACTERS[hero]
     this.cfg = cfg
-    if (cfg.sprite) return this.initSprite(cfg.sprite.url, cfg.sprite.height)
+    if (cfg.sprite) return this.initSprite(cfg.sprite.url, cfg.sprite.height, cfg.sprite.hand ?? [0.1, 0.35], cfg.sprite.palm ?? [0.9, 0.4])
     const gltf = await load(cfg.url)
     const model = cloneSkinned(gltf.scene)
     model.scale.setScalar(cfg.scale)
@@ -161,7 +170,7 @@ class Fighter3D {
     this.play('idle')
   }
 
-  private async initSprite(url: string, height: number) {
+  private async initSprite(url: string, height: number, hand: [number, number], palm: [number, number]) {
     const tex = await loadTex(url)
     const img = tex.image as { width: number; height: number }
     const w = (height * img.width) / img.height
@@ -182,8 +191,25 @@ class Fighter3D {
     rig.rotation.y = -this.root.rotation.y // luôn nhìn thẳng ra người xem
     rig.add(shadow, body)
     this.root.add(rig)
-    this.sprite = { rig, body, mat, shadow }
+    this.sprite = { rig, body, plane, mat, shadow, height, hand: new THREE.Vector3((hand[0] - 0.5) * w, (1 - hand[1]) * height, 0.05), palm: new THREE.Vector3((palm[0] - 0.5) * w, (1 - palm[1]) * height, 0.05) }
     this.play('idle')
+  }
+
+  /** Vị trí tay/đầu gậy (nơi tụ lực, bắn phép) */
+  hand() {
+    if (this.sprite) return this.sprite.plane.localToWorld(this.sprite.hand.clone())
+    const dir = this.side === 'me' ? 1 : -1
+    return this.root.position.clone().add(new THREE.Vector3(dir * 0.35, 1.2, 0.2))
+  }
+  /** Bàn tay xòe phía đối thủ (nơi ra chưởng) */
+  palm() {
+    if (this.sprite) return this.sprite.plane.localToWorld(this.sprite.palm.clone())
+    return this.hand()
+  }
+  /** Ngực nhân vật (nơi trúng đòn) */
+  chest() {
+    if (this.sprite) return this.sprite.body.localToWorld(new THREE.Vector3(0, this.sprite.height * 0.5, 0.1))
+    return this.root.position.clone().add(new THREE.Vector3(0, 1.05, 0.2))
   }
 
   play(move: Move) {
@@ -210,7 +236,8 @@ class Fighter3D {
   private updateSprite(dt: number) {
     const sp = this.sprite!
     this.sT += dt
-    const dur = SPRITE_DUR[this.sMove]
+    const imp = (this.cfg?.impactMs?.[this.sMove === 'special' ? 'special' : 'attack'] ?? 330) / 1000
+    const dur = moveDur(this.sMove, imp)
     if (dur && this.sT >= dur && this.sMove !== 'death') { this.sMove = this.locked ? this.sMove : 'idle'; if (this.sMove === 'idle') this.sT = 0 }
     const impact = (this.cfg?.impactMs?.[this.sMove === 'special' ? 'special' : 'attack'] ?? 330) / 1000
     const pose = spritePose(this.sMove, this.sMove === 'death' ? Math.min(this.sT, dur) : this.sT, this.cfg?.lunge ?? 1, impact)
@@ -252,6 +279,7 @@ export class ArenaScene {
   torches: THREE.PointLight[] = []
   shieldMesh: Record<Side, THREE.Mesh>
   shadowSize = 1024
+  vfx: Vfx
 
   private host: HTMLElement
   constructor(host: HTMLElement) {
@@ -268,6 +296,7 @@ export class ArenaScene {
     this.renderer.toneMappingExposure = 1.3
     host.appendChild(this.renderer.domElement)
     this.buildWorld()
+    this.vfx = new Vfx(this.scene, this.camera)
     this.fighters = { me: new Fighter3D('me', -1.4), bot: new Fighter3D('bot', 1.4) }
     this.scene.add(this.fighters.me.root, this.fighters.bot.root)
     this.shieldMesh = { me: this.makeShield(), bot: this.makeShield() }
@@ -354,40 +383,55 @@ export class ArenaScene {
 
   async setHeroes(me: HeroId, bot: HeroId) {
     await Promise.all([this.fighters.me.init(me), this.fighters.bot.init(bot)])
+    this.vfx.warm(this.renderer)
   }
 
   play(side: Side, move: Move) { this.fighters[side].play(move) }
 
-  /** Ra đòn: người đánh tung chiêu, đối thủ trúng đòn đúng lúc phép/cú đánh tới */
+  /** Ra đòn "ra chưởng": tụ lực → phóng chiêu → nổ khi trúng. hits=false: bị khiên chặn */
   strike(side: Side, move: 'attack' | 'special', hits: boolean) {
     const me = this.fighters[side], foe = this.fighters[side === 'me' ? 'bot' : 'me']
+    const fx = this.vfx
     me.play(move)
-    const delay = me.cfg?.impactMs?.[move] ?? 260
-    if (me.cfg?.projectile) {
-      const fly = 320
-      setTimeout(() => this.launch(me, foe, me.cfg!.projectile!, fly), Math.max(0, delay - fly))
+    const impact = me.cfg?.impactMs?.[move] ?? 260
+    const color = me.cfg?.projectile ?? me.cfg?.fx ?? '#ffd36b'
+    const big = move === 'special'
+    const dir: 1 | -1 = side === 'me' ? 1 : -1
+    const land = (power: number) => {
+      if (hits) { foe.play('hit'); fx.impact(foe.chest(), color, power) }
+      else { fx.impact(foe.chest(), '#7fb2ff', power * 0.7); fx.ring(foe.chest(), '#bfe0ff', 1.8, 0.5) }
     }
-    if (hits) setTimeout(() => foe.play('hit'), delay)
+    if (me.cfg?.projectile) {
+      // tụ lực ở đầu gậy và bàn tay, rồi ra chưởng từ bàn tay
+      if (!big) {
+        const fly = 260
+        fx.charge(() => me.palm(), color, impact - fly)
+        fx.charge(() => me.hand(), color, impact - fly)
+        setTimeout(() => {
+          fx.pop(me.palm(), color, 0.3, 1.1, 0.2)
+          fx.orb(me.palm(), () => foe.chest(), color, fly, 0.55, () => land(1))
+        }, impact - fly)
+      } else {
+        fx.charge(() => me.palm(), color, impact - 80, true)
+        fx.charge(() => me.hand(), color, impact - 80)
+        setTimeout(() => { fx.flash(0.1); fx.shake(0.03); fx.beam(() => me.palm(), () => foe.chest(), color, 650) }, impact - 80)
+        setTimeout(() => { land(1.6) }, impact)
+        setTimeout(() => { if (hits) fx.impact(foe.chest(), color, 0.8) }, impact + 300)
+      }
+    } else {
+      if (big) fx.charge(() => me.hand(), color, impact - 60, true)
+      setTimeout(() => {
+        const at = foe.chest()
+        fx.slash(at, color, dir, big ? 1.5 : 1.15, 0.6)
+        if (big) {
+          setTimeout(() => fx.slash(foe.chest(), '#ffffff', dir === 1 ? -1 : 1, 1.3, 0.2), 90)
+          fx.ring(new THREE.Vector3(foe.root.position.x, 0.03, foe.root.position.z), color, 2.6, 0.55, true)
+        }
+        land(big ? 1.6 : 0.9)
+      }, impact)
+    }
   }
 
-  private launch(from: Fighter3D, to: Fighter3D, color: string, ms: number) {
-    const orb = new THREE.Mesh(new THREE.SphereGeometry(0.16, 16, 12), new THREE.MeshBasicMaterial({ color }))
-    const glow = new THREE.PointLight(color, 4, 3, 1.5)
-    orb.add(glow)
-    this.scene.add(orb)
-    const a = new THREE.Vector3(from.root.position.x, 1.25, from.root.position.z)
-    const b = new THREE.Vector3(to.root.position.x, 1.15, to.root.position.z)
-    const start = performance.now()
-    const step = () => {
-      const k = Math.min(1, (performance.now() - start) / ms)
-      orb.position.lerpVectors(a, b, k)
-      orb.position.y += Math.sin(k * Math.PI) * 0.35
-      orb.scale.setScalar(1 + k * 0.5)
-      if (k < 1) requestAnimationFrame(step)
-      else { this.scene.remove(orb); orb.geometry.dispose() }
-    }
-    step()
-  }
   setShield(side: Side, on: boolean) { this.shieldMesh[side].visible = on }
 
   private resize() {
@@ -409,6 +453,7 @@ export class ArenaScene {
     this.torches.forEach((l, i) => { l.intensity = 5 + Math.sin(t * 9 + i * 2) * 0.8 + Math.sin(t * 23 + i) * 0.4 })
     this.fighters.me.update(dt)
     this.fighters.bot.update(dt)
+    this.vfx.update(dt)
     this.renderer.render(this.scene, this.camera)
   }
 

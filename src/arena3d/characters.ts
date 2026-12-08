@@ -18,6 +18,10 @@ export interface Sprite2D {
   url: string
   /** Chiều cao trên sân (nhân vật 3D cao khoảng 1,8) */
   height: number
+  /** Vị trí tay/đầu gậy trên ảnh, tính theo tỉ lệ [ngang, dọc] từ góc trên bên trái (0..1) */
+  hand?: [number, number]
+  /** Vị trí bàn tay xòe (phía đối thủ) — nơi ra chưởng */
+  palm?: [number, number]
 }
 
 export interface CharacterModel {
@@ -43,6 +47,8 @@ export interface CharacterModel {
   impactMs?: { attack: number; special: number }
   /** Màu quả cầu phép bay sang đối thủ (bỏ trống = đánh tay không) */
   projectile?: string
+  /** Màu vệt chém / hiệu ứng cho nhân vật đánh gần */
+  fx?: string
 }
 
 // Nhân vật tạm: "RobotExpressive" của Quaternius (Tomás Laulhé), giấy phép CC0.
@@ -59,12 +65,12 @@ const NONE = { url: '', clips: ROBOT_CLIPS, scale: 1 }
 
 export const CHARACTERS: Record<HeroId, CharacterModel> = {
   // Hiệp sĩ Lá Chắn: ảnh 2D của Minh, lao lên chém
-  knight: { ...NONE, sprite: { url: 'sprites/knight.webp', height: 1.6 }, lunge: 0.9, impactMs: { attack: 330, special: 420 } },
+  knight: { ...NONE, sprite: { url: 'sprites/knight.webp', height: 1.6, hand: [0.06, 0.16] }, lunge: 0.9, impactMs: { attack: 340, special: 520 }, fx: '#ffd36b' },
   axe: { url: 'models/robot.glb.txt', clips: ROBOT_CLIPS, scale: 0.5, tint: { material: 'Main', color: '#FF8A65' } },
   // Phù thủy Tím: ảnh 2D của Minh, bắn phép
-  ninja: { ...NONE, sprite: { url: 'sprites/witch.webp', height: 1.75 }, lunge: 0.35, impactMs: { attack: 520, special: 620 }, projectile: '#e48bff' },
+  ninja: { ...NONE, sprite: { url: 'sprites/witch.webp', height: 1.75, hand: [0.035, 0.28], palm: [0.96, 0.45] }, lunge: 0.35, impactMs: { attack: 640, special: 950 }, projectile: '#e48bff' },
   // Pháp sư Tinh Tú: ảnh 2D của Minh, bắn phép
-  mage: { ...NONE, sprite: { url: 'sprites/wizard.webp', height: 1.8 }, lunge: 0.35, impactMs: { attack: 560, special: 700 }, projectile: '#9f8bff' },
+  mage: { ...NONE, sprite: { url: 'sprites/wizard.webp', height: 1.8, hand: [0.052, 0.22], palm: [0.965, 0.43] }, lunge: 0.35, impactMs: { attack: 680, special: 1000 }, projectile: '#8f7bff' },
 }
 
 /** Mô hình 3D pháp sư (Meshy + Mixamo) — giữ lại, muốn dùng thì gán vào `mage` ở trên */
