@@ -3,13 +3,17 @@ import type { Course, HeroId, Level } from './game/types'
 import { QUESTIONS_PER_MATCH, heroById } from './game/rules'
 import { makeCourseMatch } from './game/questions'
 import { canSpeak } from './speech'
-import { NetSession, cleanCode, inviteCode, preloadNet } from './net'
+import { NetSession, cleanCode, preloadNet } from './net'
 import type { Msg } from './net'
 import type { PvpSetup } from './Battle'
 import { CHARACTERS } from './arena3d/characters'
 import { BackButton } from './components'
 
 const NAME_KEY = 'wordduel-name'
+
+export function inviteCode() {
+  return cleanCode(new URLSearchParams(location.search).get('room') ?? '')
+}
 
 export function FriendScreen({ course, level, hero, onBack, onStart }: {
   course: Course; level: Level; hero: HeroId; onBack: () => void; onStart: (p: PvpSetup, level: Level) => void
@@ -166,4 +170,3 @@ export function RematchPanel({ pvp, level, hero, onStart }: {
     </div>
   )
 }
-
