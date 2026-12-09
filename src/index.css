@@ -388,3 +388,25 @@ h1 { margin: 0; font-size: 36px; font-weight: 800; }
 .learn-example svg { flex: none; margin-top: 2px; }
 .learn-say { display: flex; flex-direction: column; gap: 8px; border-top: 1px solid var(--line); padding-top: 10px; }
 .learn-say .shadow-row .mistake-text span:empty { display: none; }
+
+/* Nói có chấm điểm */
+.say { display: flex; flex-direction: column; gap: 8px; }
+.say-target { margin: 0; font-weight: 700; }
+.say-words { margin: 0; font-size: 20px; font-weight: 700; line-height: 1.5; }
+.say-words span { margin-right: .3em; }
+.say-words .ok { color: var(--green); }
+.say-words .miss { color: var(--red); text-decoration: underline wavy; text-underline-offset: 4px; }
+.say-row { display: flex; gap: 8px; flex-wrap: wrap; }
+.say-mic { flex: 1; display: flex; align-items: center; justify-content: center; gap: 8px; min-height: 52px; border-radius: 14px; border: 2px solid var(--gold); background: #f5b83d22; color: var(--text); font: inherit; font-weight: 700; cursor: pointer; }
+.say-mic.on { background: var(--red); border-color: var(--red); color: var(--bg); animation: pulse 1s infinite; }
+.say-mic:disabled { opacity: .5; cursor: default; }
+.say-model { padding: 0 14px; border-radius: 14px; border: 2px solid var(--line); background: var(--card2); color: var(--text); font: inherit; font-weight: 600; cursor: pointer; }
+.say-interim { margin: 0; color: var(--muted); font-style: italic; }
+.say-score { margin: 0; display: flex; flex-direction: column; gap: 2px; color: var(--red); }
+.say-score.pass { color: var(--green); }
+.say-score small { color: var(--muted); font-size: 12.5px; }
+.say-error { margin: 0; color: var(--red); font-size: 14px; }
+.say-note { font-size: 13px; }
+.say.compact .say-words { font-size: 16px; }
+.say-battle { display: flex; flex-direction: column; gap: 8px; padding: 12px; border-radius: 16px; background: var(--card); border: 1px solid var(--line); }
+.link-btn { align-self: center; border: none; background: none; color: var(--muted); font: inherit; font-size: 14px; text-decoration: underline; cursor: pointer; padding: 4px; }

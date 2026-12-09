@@ -4,6 +4,7 @@ import { workplace } from './workplace'
 import { WORDS } from './words'
 import { dueIds } from './review'
 import { learnedIds, masteredIds } from './progress'
+import { canRecognize } from '../recognize'
 import type { OfficeKind } from './types'
 
 const LV: Record<Level, number> = { A1: 1, A2: 2, B1: 3, B2: 4, C1: 5 }
@@ -57,6 +58,9 @@ export function makeQuestion(word: Word, kind: QuestionKind, rnd = Math.random):
       return { kind, word, prompt: blankOut(word.example, word.word), options: english(), answer: word.word }
     case 'listen':
       return { kind, word, prompt: '', options: english(), answer: word.word }
+    case 'say':
+      // nói từ tiếng Anh; các đáp án chỉ dùng khi không nói được
+      return { kind, word, prompt: word.vi, options: english(), answer: word.word }
   }
 }
 
@@ -65,6 +69,7 @@ export function pickKind(word: Word, canSpeak: boolean, rnd = Math.random): Ques
   const kinds: [QuestionKind, number][] = [['en-vi', 3], ['vi-en', 3]]
   if (word.example) kinds.push(['fill', 3])
   if (canSpeak) kinds.push(['listen', 2])
+  if (canRecognize()) kinds.push(['say', 2])
   const total = kinds.reduce((s, [, w]) => s + w, 0)
   let r = rnd() * total
   for (const [k, w] of kinds) { if ((r -= w) < 0) return k }
@@ -119,6 +124,7 @@ export function chunkSentence(sentence: string): string[] {
 function pickOfficeKind(audio: boolean, rnd: () => number): OfficeKind {
   const kinds: [OfficeKind, number][] = [['workplace', 3], ['polite', 2], ['order', 2]]
   if (audio) kinds.push(['reply', 3])
+  if (canRecognize()) kinds.push(['say', 2])
   const total = kinds.reduce((s, [, w]) => s + w, 0)
   let r = rnd() * total
   for (const [k, w] of kinds) { if ((r -= w) < 0) return k }
@@ -147,6 +153,7 @@ export function makeCourseMatch(course: Course, level: Level, count: number, aud
     const all = shuffle(g.lines.map((l) => l[1]), rnd)
     switch (kind) {
       case 'reply': return { ...base, kind, prompt: hear, hear, options: all }
+      case 'say': return { ...base, kind, prompt: situation, options: all }
       case 'polite': return { ...base, kind, prompt: situation, options: shuffle([answer, blunt], rnd) }
       case 'order': {
         const chunks = chunkSentence(answer)

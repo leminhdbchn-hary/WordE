@@ -3,8 +3,8 @@ export type Pos = 'n' | 'v' | 'adj' | 'adv'
 export interface Word { word: string; pos: Pos; vi: string; level: Level; topic: string; example: string }
 
 export type Course = 'workplace' | 'general'
-export type QuestionKind = 'en-vi' | 'vi-en' | 'fill' | 'listen'
-export type OfficeKind = 'workplace' | 'reply' | 'polite' | 'order'
+export type QuestionKind = 'en-vi' | 'vi-en' | 'fill' | 'listen' | 'say'
+export type OfficeKind = 'workplace' | 'reply' | 'polite' | 'order' | 'say'
 export interface Question {
   kind: QuestionKind | OfficeKind
   /** câu thuộc khóa giao tiếp công sở */

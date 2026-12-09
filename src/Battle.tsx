@@ -7,6 +7,7 @@ import { recordResult } from './game/review'
 import { AttackSprite } from './arena3d/AttackSprite'
 import { strikeTiming } from './arena3d/attackMotion'
 import { OrderBuilder } from './OrderBuilder'
+import { SayCheck, PASS } from './SayCheck'
 import { botAnswer, finalScore, newFighter, outcome, resolveRound, castSpecial } from './game/engine'
 import type { HitEvent, Outcome } from './game/engine'
 import { Avatar, BackButton, HpBar } from './components'
@@ -35,7 +36,7 @@ interface Fx { id: number; target: 'me' | 'bot'; text: string; kind: 'dmg' | 'in
 
 const QUESTION_HINT: Record<Question['kind'], string> = {
   'en-vi': 'Nghĩa của từ này là gì?', 'vi-en': 'Tiếng Anh của từ này là gì?',
-  workplace: 'Chọn câu phù hợp', reply: 'Nghe đồng nghiệp nói, chọn câu đáp phù hợp', polite: 'Câu nào lịch sự, chuyên nghiệp hơn?', order: 'Sắp xếp thành câu đúng', fill: 'Chọn từ điền vào chỗ trống', listen: 'Nghe và chọn từ bạn nghe được',
+  workplace: 'Chọn câu phù hợp', reply: 'Nghe đồng nghiệp nói, chọn câu đáp phù hợp', polite: 'Câu nào lịch sự, chuyên nghiệp hơn?', order: 'Sắp xếp thành câu đúng', say: 'Nói câu tiếng Anh', fill: 'Chọn từ điền vào chỗ trống', listen: 'Nghe và chọn từ bạn nghe được',
 }
 
 const BOT_HEROES: HeroId[] = ['knight', 'axe', 'ninja', 'mage']
@@ -65,7 +66,8 @@ export default function Battle({ course, level, hero, botLevel, pvp, onDone, onQ
 }) {
   const questions = useMemo<Question[]>(() => pvp?.questions ?? makeCourseMatch(course, level, QUESTIONS_PER_MATCH, canSpeak()), [course, level, pvp])
   const isOffice = !!questions[0]?.office
-  const questionMs = (isOffice ? 30 : SECONDS_PER_QUESTION) * 1000
+  // câu nói (say) cần thêm thời gian để bấm micro và nói
+  const msFor = (k?: string) => (isOffice ? 30 : k === 'say' ? 20 : SECONDS_PER_QUESTION) * 1000
   const botHero = useMemo(() => pvp?.oppHero ?? BOT_HEROES[Math.floor(Math.random() * 4)], [pvp])
   // đấu với máy: đối thủ mang hình quái vật
   const botSkin = useMemo<Skin>(() => (pvp ? botHero : MONSTERS[Math.floor(Math.random() * MONSTERS.length)]), [pvp, botHero])
@@ -76,9 +78,10 @@ export default function Battle({ course, level, hero, botLevel, pvp, onDone, onQ
   const [oppDone, setOppDone] = useState(false)
   const [fighters, setFighters] = useState<{ me: Fighter; bot: Fighter }>(() => ({ me: newFighter(hero), bot: newFighter(botHero) }))
   const [idx, setIdx] = useState(0)
+  const [sayChoices, setSayChoices] = useState(false)
   const [phase, setPhase] = useState<Phase>('countdown')
   const [count, setCount] = useState(3)
-  const [leftMs, setLeftMs] = useState(questionMs)
+  const [leftMs, setLeftMs] = useState(msFor(questions[0]?.kind))
   const [picked, setPicked] = useState<string | null>(null)
   const [botPick, setBotPick] = useState<string | null>(null)
   const [autoRead, setAutoRead] = useState(true)
@@ -108,6 +111,7 @@ export default function Battle({ course, level, hero, botLevel, pvp, onDone, onQ
   const graceTimer = useRef(0)
 
   const q = questions[idx]
+  const questionMs = msFor(q?.kind)
 
   const showEvents = useCallback((events: HitEvent[]) => {
     events.forEach((e, i) => {
@@ -180,6 +184,7 @@ export default function Battle({ course, level, hero, botLevel, pvp, onDone, onQ
     setLeftMs(questionMs)
     setPicked(null)
     setBotPick(null)
+    setSayChoices(false)
     const { me, bot } = stateRef.current
     setRoundDamage(null)
     if (q.kind === 'listen' && autoReadRef.current) speak(q.word.word)
@@ -444,7 +449,14 @@ export default function Battle({ course, level, hero, botLevel, pvp, onDone, onQ
           {phase === 'reveal' && q.kind !== 'en-vi' && q.kind !== 'vi-en' && <em className="meaning">{q.word.word} = {q.word.vi}</em>}
           {phase === 'reveal' && q.kind !== 'en-vi' && canSpeak() && <button type="button" className="word-audio" aria-label="Nghe câu tiếng Anh" onClick={() => speak(revealText(q))}><SpeakerIcon /></button>}
         </div>
-        {q.kind === 'order' && q.chunks
+        {q.kind === 'say' && !sayChoices
+          ? <div className="say-battle">
+              <SayCheck key={idx} text={q.answer} hidden compact disabled={phase !== 'question'}
+                onResult={(r) => { if (phaseRef.current === 'question') resolve(r.score >= PASS ? q.answer : '🎤 ' + (r.heard || '…')) }} />
+              {phase === 'question' && <button type="button" className="link-btn" onClick={() => setSayChoices(true)}>Không nói được? Chọn đáp án</button>}
+              {phase !== 'question' && <p className="order-answer">✓ {q.answer}</p>}
+            </div>
+          : q.kind === 'order' && q.chunks
           ? <OrderBuilder key={idx} chunks={q.chunks} answer={q.answer} phase={phase} picked={picked} onDone={(s) => resolve(s)} />
           : <div className={'grid2 answers' + (q.kind === 'polite' ? ' two' : '')}>
           {q.options.map((o) => (

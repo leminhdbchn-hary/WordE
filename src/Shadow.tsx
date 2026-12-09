@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { canSpeak, speak, speakAndWait, stopSpeaking } from './speech'
+import { canRecognize } from './recognize'
+import { SayCheck } from './SayCheck'
 
 export interface PracticeLine { en: string; vi: string }
 
@@ -78,9 +80,11 @@ export function ShadowPanel({ lines }: { lines: PracticeLine[] }) {
   return (
     <details className="results-review shadow">
       <summary>Luyện nói theo ({lines.length} câu)</summary>
-      <p className="muted shadow-tip">Bấm loa để nghe mẫu, bấm micro và nói lại y như vậy, rồi bấm “So sánh” để nghe mẫu và giọng bạn liền nhau. Giọng ghi âm chỉ lưu tạm trên máy này.</p>
+      <p className="muted shadow-tip">{canRecognize() ? 'Bấm “Nghe mẫu”, rồi bấm micro và nói lại. Máy chấm từng từ: xanh là đúng, đỏ là cần nói lại.' : 'Bấm loa để nghe mẫu, bấm micro và nói lại y như vậy, rồi bấm “So sánh” để nghe mẫu và giọng bạn liền nhau. Giọng ghi âm chỉ lưu tạm trên máy này.'}</p>
       <div className="stack review">
-        {lines.map((l, i) => <ShadowRow key={i} id={i} line={l} active={active} setActive={setActive} />)}
+        {lines.map((l, i) => canRecognize()
+          ? <div key={i} className="shadow-row"><div className="mistake-text"><span>{l.vi}</span></div><SayCheck text={l.en} compact /></div>
+          : <ShadowRow key={i} id={i} line={l} active={active} setActive={setActive} />)}
       </div>
     </details>
   )

@@ -4,7 +4,7 @@ import { nextBatch, levelProgress, type LearnItem } from './game/items'
 import { scheduleNew } from './game/review'
 import { canSpeak, speak, stopSpeaking } from './speech'
 import { BackButton } from './components'
-import { ShadowRow } from './Shadow'
+import { SayCheck, PASS } from './SayCheck'
 
 const POS: Record<string, string> = { n: 'danh từ', v: 'động từ', adj: 'tính từ', adv: 'trạng từ' }
 
@@ -29,7 +29,7 @@ export function LearnScreen({ course, level, onBack, onBattle }: { course: Cours
   const [queue, setQueue] = useState<LearnItem[]>([])
   const [shown, setShown] = useState(false)
   const [again, setAgain] = useState(0)
-  const [active, setActive] = useState<number | null>(null)
+  const [said, setSaid] = useState<number | null>(null)
   const prog = useMemo(() => levelProgress(course, level), [course, level, phase]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const it = items[i]
@@ -58,7 +58,7 @@ export function LearnScreen({ course, level, onBack, onBattle }: { course: Cours
     if (ok) scheduleNew(cur.id)
     else setAgain((a) => a + 1)
     const nq = ok ? rest : [...rest, cur]
-    setQueue(nq); setShown(false)
+    setQueue(nq); setShown(false); setSaid(null)
     if (!nq.length) setPhase('done')
   }
 
@@ -82,8 +82,8 @@ export function LearnScreen({ course, level, onBack, onBattle }: { course: Cours
         <p className="learn-vi">{it.vi}</p>
         {it.example && <button type="button" className="learn-example" onClick={() => speak(it.example!)}><Speaker /><span>{it.example}</span></button>}
         {step === 'say' && <div className="learn-say">
-          <p className="muted">Nghe rồi nói to lại y như mẫu. Bấm micro để ghi âm, rồi “So sánh”.</p>
-          <ShadowRow key={it.id} id={0} line={{ en: it.en, vi: '' }} active={active} setActive={setActive} />
+          <p className="muted">Nghe mẫu rồi bấm micro, nói to và rõ. Máy sẽ chấm từng từ: xanh là đúng, đỏ là cần nói lại.</p>
+          <SayCheck key={it.id} text={it.en} />
         </div>}
       </div>}
       {phase === 'study' && <button type="button" className="primary" onClick={next}>{step === 'see' ? 'Tiếp: nói theo' : i + 1 < total ? 'Mục tiếp theo' : 'Sang bước tự nhớ lại'}</button>}
@@ -91,12 +91,13 @@ export function LearnScreen({ course, level, onBack, onBattle }: { course: Cours
       {phase === 'recall' && queue[0] && <div className="learn-card">
         <small className="learn-context">{queue[0].context ?? queue[0].topic}</small>
         <p className="learn-prompt">{queue[0].vi}</p>
-        <p className="muted">Hãy tự nói câu tiếng Anh trước, rồi bấm xem đáp án.</p>
+        <p className="muted">Hãy tự nói câu tiếng Anh: bấm micro để máy chấm, hoặc nói thầm rồi bấm xem đáp án.</p>
+        <SayCheck key={queue[0].id + queue.length} text={queue[0].en} hidden onResult={(r) => { setSaid(r.score); setShown(true) }} />
         {shown && <div className="learn-en"><b>{queue[0].en}</b>{canSpeak() && <button type="button" className="icon-btn round" aria-label="Nghe" onClick={() => speak(queue[0].en)}><Speaker /></button>}</div>}
       </div>}
       {phase === 'recall' && (!shown
         ? <button type="button" className="primary" onClick={() => { setShown(true); speak(queue[0].en) }}>Xem đáp án</button>
-        : <div className="grid2"><button type="button" className="secondary" onClick={() => grade(false)}>Chưa nhớ</button><button type="button" className="primary" onClick={() => grade(true)}>Nhớ rồi</button></div>)}
+        : <div className="grid2"><button type="button" className={said !== null && said < PASS ? 'primary' : 'secondary'} onClick={() => grade(false)}>Chưa nhớ</button><button type="button" className={said === null || said >= PASS ? 'primary' : 'secondary'} onClick={() => grade(true)}>Nhớ rồi</button></div>)}
 
       {phase === 'done' && <div className="learn-card">
         <h2>Xong {total} mục!</h2>
