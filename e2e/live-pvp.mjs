@@ -14,8 +14,10 @@ const mk = async (tag) => {
   return p
 }
 // câu trắc nghiệm hoặc câu sắp xếp (bấm các cụm từ theo thứ tự đang hiện)
-const LIVE = 'button.answer:not([disabled]), .order-pool .chip-word:not([disabled])'
+const LIVE = 'button.answer:not([disabled]), .order-pool .chip-word:not([disabled]), .say-battle .link-btn'
 async function answer(p, n) {
+  // câu nói: dùng lựa chọn dự phòng (trình duyệt test không có micro)
+  if (await p.locator('.say-battle .link-btn').count()) await p.locator('.say-battle .link-btn').click()
   if (await p.locator('.order').count()) {
     const k = await p.locator('.order-pool .chip-word').count()
     for (let j = 0; j < k; j++) { const b = p.locator('.order-pool .chip-word:not([disabled])').first(); if (await b.count()) await b.click() }
