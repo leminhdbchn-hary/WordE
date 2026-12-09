@@ -9,9 +9,10 @@ function load(): Store {
 }
 function save(s: Store) { try { localStorage.setItem(KEY, JSON.stringify(s)) } catch { /* bỏ qua */ } }
 
-export function markLearned(id: string, now = Date.now()) {
+export function markLearned(id: string, now = Date.now()): boolean {
   const s = load()
-  if (!s[id]) { s[id] = { learned: now }; save(s) }
+  if (s[id]) return false
+  s[id] = { learned: now }; save(s); return true
 }
 export function markMastered(id: string, now = Date.now()) {
   const s = load()

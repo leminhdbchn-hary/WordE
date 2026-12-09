@@ -2,13 +2,14 @@ import { useState } from 'react'
 import type { ReactNode } from 'react'
 import type { BotLevel, Course, HeroId, Level } from './game/types'
 import { BOTS, HEROES, LEVELS } from './game/rules'
+import { StreakChip } from './StreakChip'
 import { BackButton } from './components'
 import type { MatchSummary } from './Battle'
 import { CHARACTERS } from './arena3d/characters'
 import { canSpeak, speak } from './speech'
 import { ShadowPanel } from './Shadow'
 
-export function LevelScreen({ course, onCourse, initial, onNext, onLearn, onDialog }: { course: Course; onCourse: (c: Course) => void; initial: Level; onNext: (l: Level) => void; onLearn: (l: Level) => void; onDialog: (l: Level) => void }) {
+export function LevelScreen({ course, onCourse, initial, onNext, onLearn, onDialog, onProgress }: { course: Course; onCourse: (c: Course) => void; initial: Level; onNext: (l: Level) => void; onLearn: (l: Level) => void; onDialog: (l: Level) => void; onProgress: () => void }) {
   const [picked, setPicked] = useState<Level>(initial)
   return (
     <section className="screen entry-screen">
@@ -20,6 +21,7 @@ export function LevelScreen({ course, onCourse, initial, onNext, onLearn, onDial
         </div>
       </header>
       <section className="entry-menu" aria-labelledby="entry-level-title">
+        <StreakChip onClick={onProgress} />
         <label className="course-select">Nội dung học
           <select value={course} onChange={e => onCourse(e.target.value as Course)}>
             <option value="workplace">Giao tiếp công sở</option>

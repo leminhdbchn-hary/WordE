@@ -1,6 +1,7 @@
 // Ôn ngắt quãng (kiểu hộp Leitner), lưu ngay trên máy:
 // câu trả lời sai được hỏi lại sau 1 ngày; trả lời đúng khi ôn thì giãn ra 3 rồi 7 ngày, đúng lần nữa thì coi như đã thuộc.
 import { markLearned, markMastered } from './progress'
+import { logActivity } from './activity'
 
 const KEY = 'wd-review-v1'
 const DAY = 86400000
@@ -16,6 +17,7 @@ function save(s: Store) { try { localStorage.setItem(KEY, JSON.stringify(s)) } c
 
 /** Ghi kết quả một câu. Trả về số ngày đến lần ôn kế tiếp (null = không cần ôn). */
 export function recordResult(id: string, correct: boolean, now = Date.now()): number | null {
+  logActivity(correct ? 'correct' : 'answer', now)
   const s = load()
   const it = s[id]
   if (!correct) { s[id] = { box: 0, due: now + STEPS[0] * DAY }; save(s); return STEPS[0] }
@@ -31,7 +33,7 @@ export function recordResult(id: string, correct: boolean, now = Date.now()): nu
 /** Đưa mục vừa học vào lịch ôn: ôn lần đầu vào ngày mai */
 export function scheduleNew(id: string, now = Date.now()) {
   const s = load()
-  markLearned(id, now)
+  if (markLearned(id, now)) logActivity('learned', now)
   if (!s[id]) { s[id] = { box: 0, due: now + STEPS[0] * DAY }; save(s) }
 }
 

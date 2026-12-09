@@ -20,7 +20,7 @@ Các lệnh khác:
 ```bash
 npm run build      # tạo bản chạy thật trong thư mục dist/
 npm run preview    # xem thử bản dist/
-npx tsx --test tests/sim.test.ts   # chạy kiểm thử luật chơi và cân bằng
+npx tsx --test tests/*.test.ts     # chạy kiểm thử luật chơi, cân bằng, tiến độ
 ```
 
 ## Cấu trúc thư mục

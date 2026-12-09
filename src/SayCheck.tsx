@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { logActivity } from './game/activity'
 import { canRecognize, errorText, listenOnce, scoreSpeech, type Score } from './recognize'
 import { canSpeak, speak, stopSpeaking } from './speech'
 import { ShadowRow } from './Shadow'
@@ -48,6 +49,7 @@ export function SayCheck({ text, hidden = false, compact = false, disabled = fal
     if (!h.alternatives.length) { setErr(errorText(h.error)); setState('idle'); return }
     const s = scoreSpeech(text, h.alternatives)
     setRes(s); setState('done')
+    if (s.score >= PASS) logActivity('spoke')
     onResult?.(s)
   }
 
