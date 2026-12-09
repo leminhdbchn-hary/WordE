@@ -31,3 +31,28 @@
 .king-options button{border-radius:12px;background:#293550;border-color:#505e7e;padding:12px;line-height:1.35}.king-options button:enabled:hover,.king-options button:focus-visible{border-color:#f7bf57}.king-options button.correct{background:#195941;border-color:#5fd4a2}.king-options button.incorrect{background:#783642;border-color:#ffa492}
 .king-question .duel-tools{flex-wrap:wrap}.king-question .chip{margin:0}.king-stats{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}.king-stats div{display:grid;gap:4px;padding:10px;border-radius:10px;background:#101a30}.king-stats b{color:#ffd587}
 @media(orientation:landscape) and (min-width:640px){.king-question{overflow:auto;max-height:calc(100dvh - 80px)}.king-field{max-width:calc((100dvh - 80px)*1.77778)}}
+
+/* Faction standards and portraits */
+.app .king-select{background:radial-gradient(ellipse at 85% 18%,#29364c,transparent 48%),#101a2b}
+.king-select h1{font:700 clamp(30px,6vw,42px)/1.1 Georgia,serif;color:#ffe9ba}
+.king-cards button{position:relative;isolation:isolate;min-height:clamp(128px,17svh,174px);padding:0;overflow:hidden;text-align:left;border-color:#667080;background:linear-gradient(120deg,#142139,var(--faction))}
+.king-cards button::before{content:"";position:absolute;inset:0;background:repeating-linear-gradient(132deg,transparent 0 30px,#f8e8be19 31px,transparent 32px 48px);pointer-events:none}
+.king-cards button::after{content:"";position:absolute;inset:5px;border:1px solid #f9eac546;pointer-events:none;border-radius:9px}
+.king-cards button .king-portrait{position:absolute;width:min(80%,168px);right:0;bottom:0;filter:drop-shadow(-4px 3px 5px #10152066)}
+.faction-caption{position:absolute;inset:auto 0 0;padding:22px 12px 9px;background:linear-gradient(0deg,#0b1324f5,#11192d99 63%,transparent);display:grid;gap:1px}
+.king-cards .faction-caption strong{font:700 clamp(21px,4vw,30px)/1.1 Georgia,serif;color:#fff1cc}
+.faction-caption small{font-size:12px;color:#f4f4f8}
+.king-cards button[aria-pressed=true]::after{content:"✓";inset:9px 9px auto auto;width:24px;height:24px;display:grid;place-content:center;border-radius:50%;background:#ffe1a0;color:#282016;font-weight:800}
+.king-roster{padding:10px 5px;background:linear-gradient(150deg,#28364b,#152033);border:1px solid #566079;border-radius:13px}
+.king-roster .king-portrait{width:78%;margin:0 auto 4px;border-radius:50%;background-color:#162135;box-shadow:0 0 0 1px var(--faction)}
+.skill-callout{position:absolute;left:50%;bottom:1.5%;transform:translateX(-50%);display:grid;grid-template-columns:auto 1fr;align-items:center;column-gap:8px;min-width:max-content;max-width:96%;padding:4px 12px 4px 4px;border-radius:9px;border:1px solid #a49270;border-left:3px solid var(--faction);background:linear-gradient(105deg,#142336f7,#101b2fe8);color:#fff3d8;pointer-events:none}
+.skill-callout>.king-portrait{width:clamp(24px,3vw,43px);background-color:#314055;border-radius:6px}
+.skill-callout small,.skill-callout strong{display:block;line-height:1.22}.skill-callout small{font-size:clamp(9px,1vw,12px);color:#cad6e4}.skill-callout strong{font-size:clamp(12px,1.5vw,18px)}
+.skill-impact{grid-column:1/-1;text-align:center;font-size:clamp(10px,1.1vw,13px);color:#ffd993}
+.team-finale{position:relative;isolation:isolate;min-height:155px;overflow:hidden;border-radius:14px;border:1px solid #9c835c;background:radial-gradient(ellipse at 76% 28%,var(--faction),transparent 67%),#182637;padding:18px;display:flex;flex-direction:column;justify-content:flex-end}
+.team-finale::after{content:"";position:absolute;inset:0;background:linear-gradient(0deg,#102035e8,transparent 74%);z-index:-1}
+.team-finale p{margin:0;color:#f4e8cb}.team-finale h2{margin:3px 0 0;font:700 clamp(27px,4vw,41px)/1.12 Georgia,serif;color:#ffdd91}
+.team-finale[data-result=lose] h2{color:#f3ceca}.team-finale[data-result=draw] h2{color:#c5e7eb}
+.finale-lineup{position:absolute;z-index:-2;display:flex;inset:0 1% 12% 10%;align-items:flex-start;justify-content:center}
+.finale-lineup .king-portrait{flex:0 0 25%;margin-left:-4%;margin-top:6%}.finale-lineup .king-portrait:last-child{order:-1;position:absolute;left:38%;width:31%;top:0;margin:0;z-index:1}
+@media(prefers-reduced-motion:no-preference){.skill-callout{animation:skill-arrives .18s ease-out}.team-finale{animation:team-arrives .35s ease-out}@keyframes skill-arrives{from{opacity:0;transform:translate(-50%,4px)}}@keyframes team-arrives{from{opacity:0;transform:translateY(4px)}}}
