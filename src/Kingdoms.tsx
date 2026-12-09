@@ -58,7 +58,7 @@ function Match({left,right,level,course,onBack}:{left:number;right:number;level:
       if(picked!==null)setDone(true)
       return
     }
-    if(strike.side===0){setMessage('');setStrike({side:1,actor:round%5,target:round%5,damage:correct?8:19});return}
+    if(strike.side===0){setMessage('');setStrike({side:1,actor:round%5,target:round%5,damage:8});return}
     setStrike(null)
     if(round+1===questions.length){
       locked.current=false
@@ -84,7 +84,8 @@ function Match({left,right,level,course,onBack}:{left:number;right:number;level:
     setFighter(next)
     if(!ok)setHistory(h=>[...h,q.answer+' — '+q.word.vi])
     const damage=ok?Math.round(19*(next.combo>=COMBO_BOOST_AT?COMBO_MULTIPLIER:1)):8
-    setPicked(value);setStrike({side:0,actor:round%5,target:round%5,damage,empowered:ok&&next.combo>=COMBO_BOOST_AT})
+    // trả lời sai thì tướng mình không ra chiêu, chỉ có tướng địch đánh trả
+    setPicked(value);setStrike(ok?{side:0,actor:round%5,target:round%5,damage,empowered:next.combo>=COMBO_BOOST_AT}:{side:1,actor:round%5,target:round%5,damage:19})
   }
   function cast(){
     if(!ready||done||locked.current||!fighter.specialReady)return
@@ -100,7 +101,7 @@ function Match({left,right,level,course,onBack}:{left:number;right:number;level:
     <header className="king-bar"><button onClick={onBack} aria-label="Về màn chọn phe">‹</button><div><small>Word Duel · Tam Quốc</small><b>{factions[left]} đấu {factions[right]}</b></div><span className="chip">{level}</span></header>
     <div className="king-field"><Arena left={left} right={right} strike={strike} onHit={onHit} onRest={onRest} onReady={onReady}/>
       <div className="king-hud">{[left,right].map((f,s)=><div key={s}><b>{s===0?'Bạn':'Máy'} · {factions[f]} <span>{hp[s]} HP</span></b><progress aria-label={'Máu phe '+factions[f]} max={teamHealth} value={hp[s]} style={{accentColor:palette[f]}}/></div>)}</div>
-      {strike&&<div key={round+'-'+strike.side+'-'+Boolean(strike.special)} className="skill-callout" style={factionStyle(actingFaction)} role="status">
+      {strike&&(strike.special||strike.empowered)&&<div key={round+'-'+strike.side+'-'+Boolean(strike.special)} className="skill-callout" style={factionStyle(actingFaction)} role="status">
         <Portrait f={actingFaction} i={strike.actor}/><div><small>{generals[actingFaction][strike.actor]}</small><strong>{strike.special?'Tuyệt kỹ · ':strike.empowered?'Combo · ':''}{skillName(actingFaction,strike.actor)}</strong></div>
         {message&&<span className="skill-impact">{message}</span>}
       </div>}
