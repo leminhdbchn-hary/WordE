@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { Course, Level } from './game/types'
 import { makeCourseMatch, spoken } from './game/questions'
+import { applyAnswer, newFighter } from './game/engine'
+import { COMBO_BOOST_AT, COMBO_MULTIPLIER, MAX_HP, QUESTIONS_PER_MATCH, SPECIAL_AT } from './game/rules'
 import { recordResult } from './game/review'
 import { canSpeak, speak, stopSpeaking } from './speech'
 import { OrderBuilder } from './OrderBuilder'
@@ -13,59 +15,95 @@ function Portrait({f,i}:{f:number;i:number}) {
   return <span aria-hidden="true" className="king-portrait" style={{backgroundImage:'url('+asset(f+'-'+i)+')'}}/>
 }
 
+const teamHealth = MAX_HP * 5
+type TeamStrike = Strike & { damage: number; special?: boolean }
+
 function Match({left,right,level,course,onBack}:{left:number;right:number;level:Level;course:Course;onBack:()=>void}) {
-  const [questions]=useState(()=>makeCourseMatch(course,level,5,canSpeak()))
-  const [round,setRound]=useState(0),[hp,setHp]=useState([100,100])
+  const [questions]=useState(()=>{
+    const audio=canSpeak()
+    const deck=makeCourseMatch(course,level,QUESTIONS_PER_MATCH,audio)
+    while(deck.length<QUESTIONS_PER_MATCH){
+      const extra=makeCourseMatch(course,level,QUESTIONS_PER_MATCH,audio)
+      if(!extra.length)throw new Error('Không tìm thấy câu hỏi cho trình độ này')
+      const fresh=extra.filter(q=>!deck.some(existing=>existing.word.word===q.word.word))
+      deck.push(...(fresh.length?fresh:extra).slice(0,QUESTIONS_PER_MATCH-deck.length))
+    }
+    return deck
+  })
+  const [round,setRound]=useState(0),[hp,setHp]=useState([teamHealth,teamHealth])
   const [picked,setPicked]=useState<string|null>(null)
-  const [strike,setStrike]=useState<Strike|null>(null),[done,setDone]=useState(false)
-  const [ready,setReady]=useState(false),[score,setScore]=useState(0)
+  const [strike,setStrike]=useState<TeamStrike|null>(null),[done,setDone]=useState(false)
+  const [ready,setReady]=useState(false),[fighter,setFighter]=useState(()=>newFighter('axe'))
   const [message,setMessage]=useState(''),[history,setHistory]=useState<string[]>([])
   const locked=useRef(false)
+  const questionStarted=useRef(0)
   const q=questions[round]
   const correct=picked===q.answer
   const onReady=useCallback(()=>setReady(true),[])
   const onHit=useCallback(()=>{
     if(!strike)return
     const victim=1-strike.side
-    const damage=(strike.side===0)===correct?19:8
+    const damage=strike.damage
     setHp(h=>h.map((v,i)=>i===victim?Math.max(0,v-damage):v))
     setMessage(generals[victim===0?left:right][strike.target]+' trúng chiêu  −'+damage)
-  },[strike,correct,left,right])
+  },[strike,left,right])
   const onRest=useCallback(()=>{
     if(!strike)return
-    if(strike.side===0){setMessage('');setStrike({side:1,actor:round%5,target:round%5});return}
+    if(strike.special){
+      setStrike(null);setMessage('');locked.current=false
+      if(picked!==null)setDone(true)
+      return
+    }
+    if(strike.side===0){setMessage('');setStrike({side:1,actor:round%5,target:round%5,damage:correct?8:19});return}
     setStrike(null)
-    if(round+1===questions.length){setDone(true);return}
+    if(round+1===questions.length){
+      locked.current=false
+      if(!fighter.specialReady)setDone(true)
+      return
+    }
     setRound(round+1);setPicked(null);setMessage('');locked.current=false
-  },[strike,round,questions.length])
+  },[strike,round,questions.length,correct,picked,fighter.specialReady])
   useEffect(()=>{
     if(!ready||done)return
+    questionStarted.current=performance.now()
     if(q.kind==='listen')speak(q.word.word)
     if(q.kind==='reply'&&q.hear)speak(spoken(q.hear))
     return ()=>stopSpeaking()
   },[q,ready,done])
   function answer(value:string){
-    if(locked.current||!ready||done)return
+    if(locked.current||!ready||done||picked!==null)return
     locked.current=true
     stopSpeaking()
     const ok=value===q.answer
     recordResult(q.word.word,ok)
-    if(ok)setScore(s=>s+1)
-    else setHistory(h=>[...h,q.answer+' — '+q.word.vi])
-    setPicked(value);setStrike({side:0,actor:round%5,target:round%5})
+    const next=applyAnswer(fighter,{correct:ok,timeMs:performance.now()-questionStarted.current})
+    setFighter(next)
+    if(!ok)setHistory(h=>[...h,q.answer+' — '+q.word.vi])
+    const damage=ok?Math.round(19*(next.combo>=COMBO_BOOST_AT?COMBO_MULTIPLIER:1)):8
+    setPicked(value);setStrike({side:0,actor:round%5,target:round%5,damage,empowered:ok&&next.combo>=COMBO_BOOST_AT})
   }
+  function cast(){
+    if(!ready||done||locked.current||!fighter.specialReady)return
+    locked.current=true
+    setFighter(f=>({...f,specialReady:false}))
+    setMessage('')
+    setStrike({side:0,actor:round%5,target:round%5,damage:25,special:true,empowered:true})
+  }
+  const finalCharge=!done&&!strike&&picked!==null&&round+1===questions.length
   const action=strike?generals[strike.side?right:left][strike.actor]+' · '+skillName(strike.side?right:left,strike.actor):''
   return <section className="king-match">
-    <header className="king-bar"><button onClick={onBack} aria-label="Về màn chọn phe">‹</button><b>{factions[left]} đấu {factions[right]}</b><small>{level} · Câu {round+1}/{questions.length}</small></header>
+    <header className="king-bar"><button onClick={onBack} aria-label="Về màn chọn phe">‹</button><div><small>Word Duel · Tam Quốc</small><b>{factions[left]} đấu {factions[right]}</b></div><span className="chip">{level}</span></header>
     <div className="king-field"><Arena left={left} right={right} strike={strike} onHit={onHit} onRest={onRest} onReady={onReady}/>
-      <div className="king-hud">{[left,right].map((f,s)=><div key={s}><b>{factions[f]} · {hp[s]}</b><progress max="100" value={hp[s]} style={{accentColor:palette[f]}}/></div>)}</div>
-      {action&&<p className="king-action" role="status">{action}{message&&<small>{message}</small>}</p>}
+      <div className="king-hud">{[left,right].map((f,s)=><div key={s}><b>{s===0?'Bạn':'Máy'} · {factions[f]} <span>{hp[s]} HP</span></b><progress aria-label={'Máu phe '+factions[f]} max={teamHealth} value={hp[s]} style={{accentColor:palette[f]}}/></div>)}</div>
+      {action&&<p className="king-action" role="status">{strike?.special?'Tuyệt kỹ · ':strike?.empowered?'Combo · ':''}{action}{message&&<small>{message}</small>}</p>}
     </div>
-    <div className="king-question">{done?<><h2>{hp[0]>hp[1]?'Chiến thắng!':hp[0]===hp[1]?'Hòa trận':'Thất bại'}</h2><p>Bạn trả lời đúng {score}/{questions.length} câu.</p>{history.length>0&&<details><summary>Ôn câu sai</summary>{history.map((s,i)=><p key={i}>{s}</p>)}</details>}<button className="primary" onClick={onBack}>Chọn đội hình</button></>:<>
-      <h3>{q.kind==='listen'?'Nghe và chọn từ đúng':q.prompt}</h3>
+    <div className="king-question"><div className="duel-progress"><progress aria-label="Tiến độ trận đấu" value={round+1} max={questions.length}/><b>Câu {round+1}/{questions.length}</b></div>{done?<><h2>{hp[0]>hp[1]?'Chiến thắng!':hp[0]===hp[1]?'Hòa trận':'Thất bại'}</h2><div className="king-stats"><div><small>Câu đúng</small><b>{fighter.correct}/{questions.length}</b></div><div><small>Combo dài nhất</small><b>×{fighter.bestCombo}</b></div><div><small>Điểm</small><b>{fighter.score}</b></div></div>{history.length>0&&<details><summary>Ôn câu sai</summary>{history.map((s,i)=><p key={i}>{s}</p>)}</details>}<button className="primary" onClick={onBack}>Chọn đội hình</button></>:<>
+      <div className="question"><small>{q.word.topic}</small><h3>{q.kind==='listen'?'Nghe và chọn từ đúng':q.prompt}</h3></div>
       {(q.kind==='listen'||q.kind==='reply')&&<button onClick={()=>speak(q.hear?spoken(q.hear):q.word.word)}>Nghe lại</button>}
-      {q.kind==='order'&&q.chunks?<OrderBuilder key={round} chunks={q.chunks} answer={q.answer} phase={!ready?'wait':picked===null?'question':'reveal'} picked={picked} onDone={answer}/>:<div className="king-options">{q.options.map((v,i)=><button key={i} disabled={!ready||picked!==null} className={picked!==null&&v===q.answer?'correct':v===picked?'incorrect':''} onClick={()=>answer(v)}>{v}</button>)}</div>}
-      <small>{!ready?'Đang tải đấu trường…':picked===null?'Trả lời đúng để đội bạn gây thêm sát thương.':correct?'Chính xác!':'Đáp án đúng: '+q.answer}</small>
+      {q.kind==='order'&&q.chunks?<OrderBuilder key={round} chunks={q.chunks} answer={q.answer} phase={!ready||(strike?.special&&picked===null)?'wait':picked===null?'question':'reveal'} picked={picked} onDone={answer}/>:<div className="king-options">{q.options.map((v,i)=><button key={i} disabled={!ready||picked!==null||!!strike} className={'answer '+(picked!==null&&v===q.answer?'correct':v===picked?'incorrect':'')} onClick={()=>answer(v)}>{v}</button>)}</div>}
+      <small className="duel-feedback" role="status">{!ready?'Đang tải đấu trường…':picked===null?'Trả lời đúng để đội bạn gây thêm sát thương.':correct?'Chính xác!':'Đáp án đúng: '+q.answer}</small>
+      <div className="row-between duel-tools"><span className="chip">Combo ×{fighter.combo}</span><button className={'special '+(fighter.specialReady?'ready':'')} onClick={cast} disabled={!ready||!!strike||!fighter.specialReady}>{fighter.specialReady?'Dùng chiêu: '+skillName(left,round%5):'Chiêu đặc biệt · '+(SPECIAL_AT-fighter.combo%SPECIAL_AT)+' câu liên tiếp nữa'}</button></div>
+      {finalCharge&&<button className="secondary" onClick={()=>setDone(true)}>Xem kết quả</button>}
     </>}</div>
   </section>
 }
@@ -81,3 +119,4 @@ export default function Kingdoms({level,course,onBack}:{level:Level;course:Cours
     <button className="primary" onClick={()=>setPlaying(true)}>Vào đấu trường</button>
   </section>
 }
+
