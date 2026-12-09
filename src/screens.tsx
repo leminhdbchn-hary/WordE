@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import type { ReactNode } from 'react'
 import type { BotLevel, Course, HeroId, Level } from './game/types'
 import { BOTS, HEROES, LEVELS } from './game/rules'
@@ -11,12 +11,12 @@ import { ShadowPanel } from './Shadow'
 export function LevelScreen({ course, onCourse, initial, onNext }: { course: Course; onCourse: (c: Course) => void; initial: Level; onNext: (l: Level) => void }) {
   const [picked, setPicked] = useState<Level>(initial)
   return (
-    <main className="screen entry-screen">
+    <section className="screen entry-screen">
       <header className="entry-cover" style={{ backgroundImage: `url(${import.meta.env.BASE_URL}fx/arena-bg.webp)` }}>
-        <img className="entry-knight" src={import.meta.env.BASE_URL + 'sprites/knight-idle.webp'} alt="" />
+        <img fetchPriority="high" className="entry-knight" src={import.meta.env.BASE_URL + 'sprites/knight-idle.webp'} alt="" />
         <div className="entry-title">
           <h1>Word <span>Duel</span></h1>
-          <p>Đấu trí tiếng Anh 1–1</p>
+          <p>Đấu trí tiếng Anh · Đấu đơn & Tam Quốc</p>
         </div>
       </header>
       <section className="entry-menu" aria-labelledby="entry-level-title">
@@ -40,7 +40,7 @@ export function LevelScreen({ course, onCourse, initial, onNext }: { course: Cou
         <button type="button" className="primary entry-next" onClick={() => onNext(picked)}>Tiếp tục <span aria-hidden="true">→</span></button>
         <small className="entry-version">Phiên bản {__BUILD__}</small>
       </section>
-    </main>
+    </section>
   )
 }
 
@@ -48,13 +48,11 @@ export function HeroScreen({ level, initialHero, initialBot, invite, onBack, onS
   level: Level; initialHero: HeroId; initialBot: BotLevel; onKingdom: () => void; invite?: string; onBack: () => void
   onStart: (h: HeroId, b: BotLevel) => void; onFriend: (h: HeroId) => void
 }) {
-  // tải trước phần 3D trong lúc người chơi chọn nhân vật
-  useEffect(() => { import('./arena3d/Arena3D').catch(() => {}) }, [])
   const [hero, setHero] = useState(initialHero)
   const [bot, setBot] = useState(initialBot)
   const h = HEROES.find((x) => x.id === hero)!
   return (
-    <main className="screen guild">
+    <section className="screen guild">
       <div className="topbar"><BackButton onClick={onBack} /><h1 className="h2">Chọn nhân vật</h1><span className="chip">{level}</span></div>
       {!invite && <div className="grid2" aria-label="Chọn chế độ"><button className="pill on" type="button" aria-pressed="true">Đấu đơn</button><button className="pill" type="button" aria-pressed="false" onClick={onKingdom}>Tam Quốc · 5 đấu 5</button></div>}
       <div className="grid2 heroes">
@@ -88,7 +86,7 @@ export function HeroScreen({ level, initialHero, initialBot, invite, onBack, onS
             <button type="button" className="secondary" onClick={() => onFriend(hero)}>Đấu với bạn bè</button>
           </div>}
       </div>
-    </main>
+    </section>
   )
 }
 
@@ -135,4 +133,5 @@ export function ResultScreen({ hero, s, onReplay, onHome, rematch }: { hero: Her
     </div>
   )
 }
+
 
