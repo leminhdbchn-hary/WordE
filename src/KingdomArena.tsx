@@ -59,9 +59,10 @@ export default function KingdomArena({left,right,strike,onHit,onRest,onReady}:{
       const origin=home(side,actor),target=home(1-side,victim)
       const approach=smooth(t/.28)*(1-smooth((t-.69)/.31))
       const aim={x:target.x,y:target.y-target.size*.49}
-      const endX=ranged?origin.x+dir*55:target.x-dir*origin.size*.42
-      const endY=ranged?origin.y:target.y+5
-      const ax=origin.x+(endX-origin.x)*approach, ay=origin.y+(endY-origin.y)*approach
+      // Leave room between both sprites; the skill travels the remaining distance.
+      const clearance=(origin.size+target.size)/2+32
+      const advance=Math.min(ranged?45:90,Math.max(0,Math.abs(target.x-origin.x)-clearance))
+      const ax=origin.x+dir*advance*approach, ay=origin.y
       const recoil=t>=.55&&t<.79?Math.sin((t-.55)/.24*Math.PI):0
       const figures=Array.from({length:10},(_,n)=>{
         const s=Math.floor(n/5),i=n%5,p=home(s,i)
