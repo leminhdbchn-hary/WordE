@@ -12,7 +12,7 @@ import './kingdoms.css'
 const palette=['#af78e1','#71c995','#77abef','#ed806a']
 const leaders=[2,1,3,2]
 function Portrait({f,i}:{f:number;i:number}) {
-  return <span aria-hidden="true" className="king-portrait" style={{backgroundImage:'url('+asset(f+'-'+i)+')'}}/>
+  return <span aria-hidden="true" className="king-portrait" style={{backgroundImage:'url('+asset('portraits')+')',backgroundSize:'500% 400%',backgroundPosition:(i*25)+'% '+(f*100/3)+'%'}}/>
 }
 
 const teamHealth = MAX_HP * 5
@@ -119,4 +119,5 @@ export default function Kingdoms({level,course,onBack}:{level:Level;course:Cours
     <button className="primary" onClick={()=>setPlaying(true)}>Vào đấu trường</button>
   </section>
 }
+
 
