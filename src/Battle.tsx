@@ -348,7 +348,7 @@ export default function Battle({ course, level, hero, botLevel, pvp, onDone, onQ
     if (phase !== 'question') return
     const iv = setInterval(() => {
       const left = questionMs - (performance.now() - startRef.current)
-      setLeftMs(Math.max(0, left))
+      setLeftMs(Math.max(0, Math.ceil(left / 1000)) * 1000)
       if (left <= 0) resolve(null)
     }, 100)
     return () => clearInterval(iv)
@@ -467,3 +467,4 @@ export default function Battle({ course, level, hero, botLevel, pvp, onDone, onQ
     </div>
   )
 }
+
