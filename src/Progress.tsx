@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useMemo, useState } from 'react'
 import { BackButton } from './components'
 import { GOALS, exportBackup, importBackup, setGoal, summary } from './game/activity'
 import { learnItems } from './game/items'
