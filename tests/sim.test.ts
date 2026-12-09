@@ -109,3 +109,14 @@ test('khóa công sở: mỗi cấp 15 tình huống × 4 câu, mỗi trận 15 
   }
   assert.deepEqual([...kinds].sort(), ['order', 'polite', 'reply', 'workplace'])
 })
+
+test('hội thoại nhập vai: mỗi trình độ 15 đoạn, mỗi đoạn 6 lượt xen kẽ, đủ chữ và nghĩa', async () => {
+  const { DIALOGUES } = await import('../src/game/dialogues')
+  for (const [level, list] of Object.entries(DIALOGUES)) {
+    assert.equal(list.length, 15, level)
+    for (const d of list) {
+      assert.equal(d.turns.length, 6, d.title)
+      for (const [en, vi] of d.turns) assert.ok(en.trim() && vi.trim(), d.title)
+    }
+  }
+})

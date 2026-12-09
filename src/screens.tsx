@@ -8,7 +8,7 @@ import { CHARACTERS } from './arena3d/characters'
 import { canSpeak, speak } from './speech'
 import { ShadowPanel } from './Shadow'
 
-export function LevelScreen({ course, onCourse, initial, onNext, onLearn }: { course: Course; onCourse: (c: Course) => void; initial: Level; onNext: (l: Level) => void; onLearn: (l: Level) => void }) {
+export function LevelScreen({ course, onCourse, initial, onNext, onLearn, onDialog }: { course: Course; onCourse: (c: Course) => void; initial: Level; onNext: (l: Level) => void; onLearn: (l: Level) => void; onDialog: (l: Level) => void }) {
   const [picked, setPicked] = useState<Level>(initial)
   return (
     <section className="screen entry-screen">
@@ -39,8 +39,9 @@ export function LevelScreen({ course, onCourse, initial, onNext, onLearn }: { co
         </div>
         <div className="entry-actions">
           <button type="button" className="secondary entry-learn" onClick={() => onLearn(picked)}>Học trước</button>
-          <button type="button" className="primary entry-next" onClick={() => onNext(picked)}>Tiếp tục <span aria-hidden="true">→</span></button>
+          <button type="button" className="secondary entry-learn" onClick={() => onDialog(picked)}>Nhập vai hội thoại</button>
         </div>
+        <button type="button" className="primary entry-next" onClick={() => onNext(picked)}>Tiếp tục <span aria-hidden="true">→</span></button>
         <small className="entry-version">Phiên bản {__BUILD__}</small>
       </section>
     </section>
