@@ -1,3 +1,4 @@
+import type { CSSProperties } from 'react'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { Course, Level } from './game/types'
 import { makeCourseMatch, spoken } from './game/questions'
@@ -10,6 +11,7 @@ import Arena, { asset, factions, generals, skillName, type Strike } from './King
 import './kingdoms.css'
 
 const palette=['#af78e1','#71c995','#77abef','#ed806a']
+const factionStyle=(f:number):CSSProperties=>({'--faction':palette[f]} as CSSProperties)
 const leaders=[2,1,3,2]
 function Portrait({f,i}:{f:number;i:number}) {
   return <span aria-hidden="true" className="king-portrait" style={{backgroundImage:'url('+asset('portraits')+')',backgroundSize:'500% 400%',backgroundPosition:(i*25)+'% '+(f*100/3)+'%'}}/>
@@ -92,14 +94,21 @@ function Match({left,right,level,course,onBack}:{left:number;right:number;level:
     setStrike({side:0,actor:round%5,target:round%5,damage:25,special:true,empowered:true})
   }
   const finalCharge=!done&&!strike&&picked!==null&&round+1===questions.length
-  const action=strike?generals[strike.side?right:left][strike.actor]+' · '+skillName(strike.side?right:left,strike.actor):''
+  const actingFaction=strike?.side?right:left
+  const result=hp[0]>hp[1]?'win':hp[0]===hp[1]?'draw':'lose'
   return <section className="king-match">
     <header className="king-bar"><button onClick={onBack} aria-label="Về màn chọn phe">‹</button><div><small>Word Duel · Tam Quốc</small><b>{factions[left]} đấu {factions[right]}</b></div><span className="chip">{level}</span></header>
     <div className="king-field"><Arena left={left} right={right} strike={strike} onHit={onHit} onRest={onRest} onReady={onReady}/>
       <div className="king-hud">{[left,right].map((f,s)=><div key={s}><b>{s===0?'Bạn':'Máy'} · {factions[f]} <span>{hp[s]} HP</span></b><progress aria-label={'Máu phe '+factions[f]} max={teamHealth} value={hp[s]} style={{accentColor:palette[f]}}/></div>)}</div>
-      {action&&<p className="king-action" role="status">{strike?.special?'Tuyệt kỹ · ':strike?.empowered?'Combo · ':''}{action}{message&&<small>{message}</small>}</p>}
+      {strike&&<div key={round+'-'+strike.side+'-'+Boolean(strike.special)} className="skill-callout" style={factionStyle(actingFaction)} role="status">
+        <Portrait f={actingFaction} i={strike.actor}/><div><small>{generals[actingFaction][strike.actor]}</small><strong>{strike.special?'Tuyệt kỹ · ':strike.empowered?'Combo · ':''}{skillName(actingFaction,strike.actor)}</strong></div>
+        {message&&<span className="skill-impact">{message}</span>}
+      </div>}
     </div>
-    <div className="king-question"><div className="duel-progress"><progress aria-label="Tiến độ trận đấu" value={round+1} max={questions.length}/><b>Câu {round+1}/{questions.length}</b></div>{done?<><h2>{hp[0]>hp[1]?'Chiến thắng!':hp[0]===hp[1]?'Hòa trận':'Thất bại'}</h2><div className="king-stats"><div><small>Câu đúng</small><b>{fighter.correct}/{questions.length}</b></div><div><small>Combo dài nhất</small><b>×{fighter.bestCombo}</b></div><div><small>Điểm</small><b>{fighter.score}</b></div></div>{history.length>0&&<details><summary>Ôn câu sai</summary>{history.map((s,i)=><p key={i}>{s}</p>)}</details>}<button className="primary" onClick={onBack}>Chọn đội hình</button></>:<>
+    <div className="king-question"><div className="duel-progress"><progress aria-label="Tiến độ trận đấu" value={round+1} max={questions.length}/><b>Câu {round+1}/{questions.length}</b></div>{done?<><header className="team-finale" data-result={result} style={factionStyle(left)}>
+        <div className="finale-lineup" aria-hidden="true">{[0,1,3,4,2].map(i=><Portrait key={i} f={left} i={i}/>)}</div>
+        <p>Đội hình {factions[left]}</p><h2>{result==='win'?'Chiến thắng!':result==='draw'?'Hòa trận':'Thất bại'}</h2>
+      </header><div className="king-stats"><div><small>Câu đúng</small><b>{fighter.correct}/{questions.length}</b></div><div><small>Combo dài nhất</small><b>×{fighter.bestCombo}</b></div><div><small>Điểm</small><b>{fighter.score}</b></div></div>{history.length>0&&<details><summary>Ôn câu sai</summary>{history.map((s,i)=><p key={i}>{s}</p>)}</details>}<button className="primary" onClick={onBack}>Chọn đội hình</button></>:<>
       <div className="question"><small>{q.word.topic}</small><h3>{q.kind==='listen'?'Nghe và chọn từ đúng':q.prompt}</h3></div>
       {(q.kind==='listen'||q.kind==='reply')&&<button onClick={()=>speak(q.hear?spoken(q.hear):q.word.word)}>Nghe lại</button>}
       {q.kind==='order'&&q.chunks?<OrderBuilder key={round} chunks={q.chunks} answer={q.answer} phase={!ready||(strike?.special&&picked===null)?'wait':picked===null?'question':'reveal'} picked={picked} onDone={answer}/>:<div className="king-options">{q.options.map((v,i)=><button key={i} disabled={!ready||picked!==null||!!strike} className={'answer '+(picked!==null&&v===q.answer?'correct':v===picked?'incorrect':'')} onClick={()=>answer(v)}>{v}</button>)}</div>}
@@ -115,8 +124,8 @@ export default function Kingdoms({level,course,onBack}:{level:Level;course:Cours
   if(playing)return <Match left={left} right={right} level={level} course={course} onBack={()=>setPlaying(false)}/>
   return <section className="king-select"><header className="king-bar"><button onClick={onBack} aria-label="Về chọn nhân vật">‹</button><b>Tam Quốc · 5 đấu 5</b><small>{level}</small></header>
     <div className="grid2" aria-label="Chọn chế độ"><button className="pill" onClick={onBack}>Đấu đơn</button><button className="pill on" aria-pressed="true">Tam Quốc · 5 đấu 5</button></div><h1>Chọn phe</h1><p>Mỗi phe có 5 tướng lần lượt ra chiêu.</p>
-    <div className="king-cards">{factions.map((name,f)=><button key={name} style={{background:'linear-gradient(150deg,'+palette[f]+'70,#101729)'}} aria-pressed={left===f} onClick={()=>{if(right===f)setRight(left);setLeft(f)}}><Portrait f={f} i={leaders[f]}/><strong>{name}</strong></button>)}</div>
-    <h3>Đội hình {factions[left]}</h3><div className="king-roster">{generals[left].map((name,i)=><div key={name}><Portrait f={left} i={i}/><small>{name}</small></div>)}</div>
+    <div className="king-cards">{factions.map((name,f)=><button key={name} style={factionStyle(f)} aria-pressed={left===f} onClick={()=>{if(right===f)setRight(left);setLeft(f)}}><Portrait f={f} i={leaders[f]}/><span className="faction-caption"><strong>{name}</strong><small>{generals[f][leaders[f]]}</small></span></button>)}</div>
+    <h3>Đội hình {factions[left]}</h3><div className="king-roster" style={factionStyle(left)}>{generals[left].map((name,i)=><div key={name}><Portrait f={left} i={i}/><small>{name}</small></div>)}</div>
     <label className="king-enemy">Đối thủ máy <select value={right} onChange={e=>setRight(Number(e.target.value))}>{factions.map((f,i)=>i!==left&&<option key={i} value={i}>{f}</option>)}</select></label>
     <button className="primary" onClick={()=>setPlaying(true)}>Vào đấu trường</button>
   </section>
