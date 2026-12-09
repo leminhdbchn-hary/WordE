@@ -40,6 +40,8 @@ function Match({left,right,level,course,onBack}:{left:number;right:number;level:
   const q=questions[round]
   const correct=picked===q.answer
   const onReady=useCallback(()=>setReady(true),[])
+  // ?debug: lộ đáp án để test tự động bấm đúng (quay clip hiệu ứng)
+  useEffect(()=>{if(location.search.includes('debug'))(window as unknown as {__kqAnswer?:string}).__kqAnswer=q.answer},[q])
   const onHit=useCallback(()=>{
     if(!strike)return
     const victim=1-strike.side
