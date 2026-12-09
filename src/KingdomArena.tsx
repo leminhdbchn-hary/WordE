@@ -23,7 +23,7 @@ const colors = ['#c48aff','#80ffbc','#9cdcff','#ffb36d']
 export const asset = (name: string) => import.meta.env.BASE_URL + 'kingdom/' + name + '.svg'
 export type Strike = {side: number; actor: number; target: number; empowered?: boolean}
 export function skillName(faction: number, actor: number) { return skills[faction][actor] }
-const layout = [[.12,.51,.155],[.284,.53,.162],[.205,.68,.181],[.151,.84,.197],[.351,.86,.216]]
+const layout = [[.114,.495,.171],[.292,.515,.179],[.202,.68,.199],[.153,.85,.217],[.35,.87,.238]]
 const smooth = (n: number) => {const v=Math.max(0,Math.min(1,n));return v*v*(3-2*v)}
 function loadImage(url: string): Promise<HTMLImageElement> {
   return new Promise((resolve,reject)=>{const img=new Image(); img.onload=()=>resolve(img);img.onerror=()=>reject(new Error(url));img.src=url})
@@ -39,15 +39,36 @@ export default function KingdomArena({left,right,strike,onHit,onRest,onReady}:{
   useEffect(()=>{
     let live=true
     setError(false)
-    const paths=['arena',...[left,right].flatMap(f=>generals[f].map((_,i)=>f+'-'+i))]
-    Promise.all(paths.map(n=>loadImage(asset(n)))).then(img=>{if(live){setImages(img);onReady()}}).catch(()=>{if(live)setError(true)})
+    const width = ref.current?.clientWidth || window.innerWidth
+    const density = Math.min(window.devicePixelRatio || 1, 3)
+    const connection = (navigator as Navigator & {connection?: {saveData?: boolean}}).connection
+    const hd = !connection?.saveData && Math.max(width, Math.min(window.innerHeight, window.innerWidth * 2)) * density * .238 > 240
+    const sprites = [left,right].flatMap(f=>generals[f].map((_,i)=>{
+      const name = f+'-'+i
+      return hd ? loadImage(asset('hd/'+name)).catch(()=>loadImage(asset(name))) : loadImage(asset(name))
+    }))
+    Promise.all([loadImage(asset('arena')), ...sprites]).then(img=>{if(live){setImages(img);onReady()}}).catch(()=>{if(live)setError(true)})
     return ()=>{live=false}
   },[left,right,retry,onReady])
   useEffect(()=>{
-    const c=ref.current?.getContext('2d')
-    if(!c || images.length!==11)return
+    const canvas=ref.current
+    const c=canvas?.getContext('2d')
+    if(!canvas || !c || images.length!==11)return
     let request=0, hit=false
     const start=performance.now(), W=1280,H=720
+    function resize() {
+      if(!canvas || !c)return
+      const density = Math.min(window.devicePixelRatio || 1, 3)
+      const width = Math.max(1,Math.min(2560,Math.round(canvas.clientWidth*density)))
+      const height = Math.max(1,Math.round(width*H/W))
+      if(canvas.width!==width || canvas.height!==height){
+        canvas.width=width;canvas.height=height
+      }
+      c.setTransform(width/W,0,0,height/H,0,0)
+      c.imageSmoothingEnabled=true
+      c.imageSmoothingQuality='high'
+    }
+    resize()
     const home=(side:number,i:number)=>({x:(side?1-layout[i][0]:layout[i][0])*W,y:layout[i][1]*H,size:layout[i][2]*W})
     function draw(now:number) {
       if(!c)return
@@ -77,7 +98,8 @@ export default function KingdomArena({left,right,strike,onHit,onRest,onReady}:{
         c.beginPath();c.ellipse(0,-2,p.size*.25,p.size*.042,0,0,Math.PI*2);c.fill();c.stroke();c.restore()
         c.save();c.translate(p.x,p.y-p.foot);if(p.s)c.scale(-1,1)
         if(p.struck)c.rotate(-dir*recoil*.085*(p.s?-1:1))
-        c.drawImage(images[1+p.n],240*p.frame,0,240,240,-p.size/2,-p.size,p.size,p.size);c.restore()
+        const sprite=images[1+p.n], cell=sprite.naturalHeight
+        c.drawImage(sprite,cell*p.frame,0,cell,cell,-p.size/2,-p.size,p.size,p.size);c.restore()
       }
       if(strike && t>=.38 && t<=.72){
         const u=smooth((t-.38)/.17),sx=ax+dir*origin.size*.22,sy=ay-origin.size*.49
@@ -105,9 +127,15 @@ export default function KingdomArena({left,right,strike,onHit,onRest,onReady}:{
       if(strike){if(t<1)request=requestAnimationFrame(draw);else onRest()}
     }
     request=requestAnimationFrame(draw)
-    return ()=>cancelAnimationFrame(request)
+    const observer=new ResizeObserver(()=>{
+      resize()
+      if(!strike){cancelAnimationFrame(request);request=requestAnimationFrame(draw)}
+    })
+    observer.observe(canvas)
+    return ()=>{observer.disconnect();cancelAnimationFrame(request)}
   },[images,left,right,strike,onHit,onRest])
   return <div className="king-arena"><canvas ref={ref} width="1280" height="720" aria-label={factions[left]+' đấu '+factions[right]}/>
   {error&&<button onClick={()=>setRetry(v=>v+1)}>Tải lại đấu trường</button>}</div>
 }
+
 
