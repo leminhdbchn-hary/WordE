@@ -9,6 +9,8 @@ import type { PvpSetup } from './Battle'
 import { CHARACTERS } from './arena3d/characters'
 import { BackButton } from './components'
 
+import { factions } from './KingdomArena'
+
 const NAME_KEY = 'wordduel-name'
 
 export function inviteCode() {
@@ -21,6 +23,8 @@ export function FriendScreen({ course, level, hero, onBack, onStart }: {
   const invited = inviteCode()
   const [tab, setTab] = useState<'host' | 'join'>(invited ? 'join' : 'host')
   const [name, setName] = useState(() => localStorage.getItem(NAME_KEY) || '')
+  const [teamMode, setTeamMode] = useState(true)
+  const [faction, setFaction] = useState(1)
   const [code, setCode] = useState(invited)
   const [hostCode, setHostCode] = useState('')
   const [status, setStatus] = useState<'idle' | 'busy' | 'waiting'>('idle')
@@ -51,9 +55,12 @@ export function FriendScreen({ course, level, hero, onBack, onStart }: {
           if (m.t !== 'hello') return
           off()
           const questions = makeCourseMatch(course, level, QUESTIONS_PER_MATCH, canSpeak())
-          s.send({ t: 'start', level, questions, hostHero: hero, hostName })
+          const guestFaction = m.faction
+          const teams: [number, number] | undefined = teamMode && guestFaction !== undefined && factions[guestFaction]
+            ? [faction, guestFaction === faction ? (faction + 1) % factions.length : guestFaction] : undefined
+          s.send({ t: 'start', teams, level, questions, hostHero: hero, hostName })
           started.current = true
-          onStart({ net: s, questions, oppHero: m.hero, oppName: m.name }, level)
+          onStart({ net: s, teams, course, questions, oppHero: m.hero, oppName: m.name }, level)
         })
       },
       (e) => { setError(e); setStatus('idle') },
@@ -71,9 +78,9 @@ export function FriendScreen({ course, level, hero, onBack, onStart }: {
         if (m.t !== 'start') return
         off()
         started.current = true
-        onStart({ net: s, questions: m.questions, oppHero: m.hostHero, oppName: m.hostName }, m.level)
+        onStart({ net: s, teams: m.teams && [m.teams[1], m.teams[0]], questions: m.questions, oppHero: m.hostHero, oppName: m.hostName }, m.level)
       })
-      s.send({ t: 'hello', hero, name: n })
+      s.send({ t: 'hello', hero, faction, name: n })
     }, (e) => { setError(e); setStatus('idle') })
   }
 
@@ -99,6 +106,17 @@ export function FriendScreen({ course, level, hero, onBack, onStart }: {
         <button type="button" className={`pill ${tab === 'join' ? 'on' : ''}`} onClick={() => { reset(); setTab('join') }}>Vào phòng</button>
       </div>
 
+      {tab === 'host' && <label className="lobby-name">Chế độ đấu
+        <select className="text-input" disabled={status !== 'idle'} value={teamMode ? 'team' : 'solo'} onChange={e => setTeamMode(e.target.value === 'team')}>
+          <option value="team">Tam Quốc · 5 đấu 5</option><option value="solo">Đấu đơn · 1 đấu 1</option>
+        </select>
+      </label>}
+      {(tab === 'join' || teamMode) && <label className="lobby-name">{tab === 'join' ? 'Phe mong muốn nếu đấu Tam Quốc' : 'Phe của bạn'}
+        <select className="text-input" disabled={status !== 'idle'} value={faction} onChange={e => setFaction(Number(e.target.value))}>
+          {factions.map((f,i) => <option key={f} value={i}>{f}</option>)}
+        </select>
+        {tab === 'join' && <small>Chủ phòng chọn chế độ. Nếu trùng phe, bạn sẽ nhận phe kế tiếp.</small>}
+      </label>}
       {tab === 'host' && (
         status === 'waiting'
           ? <div className="room-box">
@@ -128,7 +146,7 @@ export function FriendScreen({ course, level, hero, onBack, onStart }: {
 export function RematchPanel({ pvp, level, hero, onStart }: {
   pvp: PvpSetup; level: Level; hero: HeroId; onStart: (p: PvpSetup, level: Level) => void
 }) {
-  const course = pvp.questions[0]?.kind === 'workplace' ? 'workplace' : 'general'
+  const course = pvp.course ?? (pvp.questions[0]?.office ? 'workplace' : 'general')
   const net = pvp.net
   const [me, setMe] = useState(false)
   const [them, setThem] = useState(false)

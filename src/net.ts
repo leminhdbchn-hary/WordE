@@ -9,8 +9,8 @@ export type Role = 'host' | 'guest'
 
 /** Tin nhắn giữa 2 máy. Máy chủ phòng (host) là người tính kết quả, khách chỉ gửi câu trả lời. */
 export type Msg =
-  | { t: 'hello'; hero: HeroId; name: string }
-  | { t: 'start'; level: Level; questions: Question[]; hostHero: HeroId; hostName: string }
+  | { t: 'hello'; faction?: number; hero: HeroId; name: string }
+  | { t: 'start'; teams?: [number, number]; level: Level; questions: Question[]; hostHero: HeroId; hostName: string }
   | { t: 'q'; idx: number }
   | { t: 'a'; idx: number; opt: string | null; timeMs: number | null }
   | { t: 'r'; idx: number; host: Fighter; guest: Fighter; events: HitEvent[]; hostPick: string | null; guestPick: string | null }

@@ -18,6 +18,15 @@ const Arena3D = lazy(() => import('./arena3d/Arena3D'))
 import type { ArenaHandle } from './arena3d/Arena3D'
 import { CHARACTERS, FOOTWORK, MONSTERS, type Skin } from './arena3d/characters'
 
+import KingdomArena, { factions, skillName, type Strike } from './KingdomArena'
+import './kingdoms.css'
+const noop = () => {}
+const teamHP = 500
+function teamSpecial(user: Fighter, foe: Fighter, by: 'me' | 'bot'): [Fighter, Fighter, HitEvent[]] {
+  if (!user.specialReady) return [user, foe, []]
+  return [{ ...user, specialReady: false }, { ...foe, hp: Math.max(0, foe.hp - 25) }, [{by, amount:25, blocked:false, label:'Tuyệt kỹ!'}]]
+}
+
 export interface Mistake { context?: string; word: string; vi: string; picked: string | null }
 export interface MatchSummary {
   /** các câu công sở đã gặp trong trận, để luyện nói theo */
@@ -28,7 +37,7 @@ export interface MatchSummary {
   vs?: string; leftEarly?: boolean
 }
 
-export interface PvpSetup { net: NetSession; questions: Question[]; oppHero: HeroId; oppName: string }
+export interface PvpSetup { teams?: [number, number]; course?: Course; net: NetSession; questions: Question[]; oppHero: HeroId; oppName: string }
 
 // wait: chờ máy chủ phòng ra câu; answered: đã trả lời, chờ đối thủ
 type Phase = 'countdown' | 'wait' | 'question' | 'answered' | 'reveal'
@@ -76,7 +85,12 @@ export default function Battle({ course, level, hero, botLevel, pvp, onDone, onQ
   const isGuest = net?.role === 'guest'
   const [oppLeft, setOppLeft] = useState(false)
   const [oppDone, setOppDone] = useState(false)
-  const [fighters, setFighters] = useState<{ me: Fighter; bot: Fighter }>(() => ({ me: newFighter(hero), bot: newFighter(botHero) }))
+  const teams = pvp?.teams
+  const specialAttack = teams ? teamSpecial : castSpecial
+  const [strikes, setStrikes] = useState<Strike[]>([])
+  const nextStrike = useCallback(() => setStrikes(queue => queue.slice(1)), [])
+  const buildFighter = (id: HeroId) => teams ? { ...newFighter('ninja'), hp: teamHP } : newFighter(id)
+  const [fighters, setFighters] = useState<{ me: Fighter; bot: Fighter }>(() => ({ me: buildFighter(hero), bot: buildFighter(botHero) }))
   const [idx, setIdx] = useState(0)
   const [sayChoices, setSayChoices] = useState(false)
   const [phase, setPhase] = useState<Phase>('countdown')
@@ -114,6 +128,12 @@ export default function Battle({ course, level, hero, botLevel, pvp, onDone, onQ
   const questionMs = msFor(q?.kind)
 
   const showEvents = useCallback((events: HitEvent[]) => {
+    if (teams) {
+      const actor = idxRef.current % 5
+      const batch = events.map(e => ({ side: e.by === 'me' ? 0 : 1, actor, target: actor, empowered: e.label === 'Combo!', special: e.label === 'Tuyệt kỹ!' }))
+      setStrikes(queue => [...queue, ...batch])
+      return
+    }
     events.forEach((e, i) => {
       setTimeout(() => {
         const target = e.label === 'Giơ khiên!' ? e.by : e.by === 'me' ? 'bot' : 'me'
@@ -140,7 +160,7 @@ export default function Battle({ course, level, hero, botLevel, pvp, onDone, onQ
         setTimeout(() => setFx((f) => f.filter((x) => x.id !== id)), 1100)
       }, i * 380)
     })
-  }, [hero, botSkin])
+  }, [hero, botSkin, teams])
 
   const finishMatch = useCallback((me: Fighter, bot: Fighter, asked: number, leftEarly = false) => {
     if (ended.current) return
@@ -207,7 +227,7 @@ export default function Battle({ course, level, hero, botLevel, pvp, onDone, onQ
     const a = botAnswer(botLevel)
     botRef.current = { correct: a.correct, timeMs: a.timeMs! }
     if (bot.specialReady) {
-      const [b2, m2, ev] = castSpecial(bot, me, 'bot')
+      const [b2, m2, ev] = specialAttack(bot, me, 'bot')
       setFighters({ me: m2, bot: b2 })
       showEvents(ev)
       if (m2.hp <= 0) setTimeout(() => finishMatch(m2, b2, idx), 1200)
@@ -253,7 +273,7 @@ export default function Battle({ course, level, hero, botLevel, pvp, onDone, onQ
       else if (isHost) { setIdx(asked); setPhase('question') }
       else if (pendingQ.current !== null) { const n = pendingQ.current; pendingQ.current = null; setIdx(n); setPhase('question') }
       else setPhase('wait')
-    }, REVEAL_MS + (qq.office ? 1500 : 0) + events.length * 250)
+    }, REVEAL_MS + (qq.office ? 1500 : 0) + events.length * (teams ? 2100 : 250))
   }
 
   const resolve = useCallback((opt: string | null) => {
@@ -304,7 +324,7 @@ export default function Battle({ course, level, hero, botLevel, pvp, onDone, onQ
           setOppDone(true)
           hostResolveRef.current()
         } else if (m.t === 'sp') {
-          const [b2, m2, ev] = castSpecial(bot, me, 'bot')
+          const [b2, m2, ev] = specialAttack(bot, me, 'bot')
           if (!ev.length) return
           setFighters({ me: m2, bot: b2 })
           showEvents(ev)
@@ -364,7 +384,7 @@ export default function Battle({ course, level, hero, botLevel, pvp, onDone, onQ
     const { me, bot } = stateRef.current
     if (me.hero === 'mage' && me.specialReady) setHidden(shuffle(q.options.filter((o) => o !== q.answer)).slice(0, 2))
     if (isGuest) { net!.send({ t: 'sp' }); setFighters({ me: { ...me, specialReady: false }, bot }); return }
-    const [m2, b2, ev] = castSpecial(me, bot, 'me')
+    const [m2, b2, ev] = specialAttack(me, bot, 'me')
     setFighters({ me: m2, bot: b2 })
     if (isHost) net!.send({ t: 's', host: m2, guest: b2, events: ev })
     showEvents(ev)
@@ -407,7 +427,7 @@ export default function Battle({ course, level, hero, botLevel, pvp, onDone, onQ
       <div className="battle-stage">
       <header className="duel-header">
         <BackButton onClick={() => { net?.close(); onQuit() }} />
-        <h1>Word Duel</h1>
+        <h1>{teams ? 'Tam Quốc · 5 đấu 5' : 'Word Duel'}</h1>
         {canSpeak() && <button type="button" className="icon-btn voice-toggle" aria-label="Tự động đọc tiếng Anh" aria-pressed={autoRead} onClick={() => {
           autoReadRef.current = !autoRead
           setAutoRead(!autoRead)
@@ -416,16 +436,16 @@ export default function Battle({ course, level, hero, botLevel, pvp, onDone, onQ
         }}><SpeakerIcon muted={!autoRead} /></button>}
       </header>
       <div className="duel-hud">
-        <HpBar skin={me.hero} label="Bạn" hp={me.hp} color="#55d990" />
+        {teams ? <div>Bạn · {factions[teams[0]]}<br/><strong>{me.hp} HP</strong></div> : <HpBar skin={me.hero} label="Bạn" hp={me.hp} color="#55d990" />}
         <span className="duel-clock" aria-label="Thời gian">{timerText}</span>
-        <HpBar skin={botSkin} label={opponent} hp={bot.hp} color="#55d990" right />
+        {teams ? <div>{opponent} · {factions[teams[1]]}<br/><strong>{bot.hp} HP</strong></div> : <HpBar skin={botSkin} label={opponent} hp={bot.hp} color="#55d990" right />}
       </div>
-      <Suspense fallback={arena2D}>
+      {teams ? <KingdomArena left={teams[0]} right={teams[1]} strike={strikes[0] ?? null} onRest={nextStrike} onHit={noop} onReady={noop} /> : <Suspense fallback={arena2D}>
         <Arena3D ref={arena} me={me.hero} bot={botSkin} fallback={arena2D}>
           <div className="fx-left">{fx.filter((f) => f.target === 'me').map((f) => <span key={f.id} className={`float ${f.kind}`}>{f.text}</span>)}</div>
           <div className="fx-right">{fx.filter((f) => f.target === 'bot').map((f) => <span key={f.id} className={`float ${f.kind}`}>{f.text}</span>)}</div>
         </Arena3D>
-      </Suspense>
+      </Suspense>}
       <div className="duel-progress">
         <progress aria-label="Tiến độ trận đấu" value={idx + 1} max={questions.length} />
         <b>Câu {idx + 1}/{questions.length}</b>
@@ -471,7 +491,7 @@ export default function Battle({ course, level, hero, botLevel, pvp, onDone, onQ
       <div className="row-between duel-tools">
         <span className="chip">Combo ×{me.combo}</span>
         <button type="button" className={`special ${me.specialReady ? 'ready' : ''}`} disabled={!me.specialReady || phase !== 'question'} onClick={special}>
-          {me.specialReady ? `Dùng chiêu: ${heroById(me.hero).special.split(':')[0]}` : `Chiêu đặc biệt (đúng ${5 - (me.combo % 5)} câu nữa)`}
+          {me.specialReady ? `Dùng chiêu: ${teams ? skillName(teams[0],idx % 5) : heroById(me.hero).special.split(':')[0]}` : `Chiêu đặc biệt (đúng ${5 - (me.combo % 5)} câu nữa)`}
         </button>
 
       </div>
@@ -479,4 +499,3 @@ export default function Battle({ course, level, hero, botLevel, pvp, onDone, onQ
     </div>
   )
 }
-
