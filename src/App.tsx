@@ -1,9 +1,12 @@
 import { lazy, Suspense, useState } from 'react'
 import type { BotLevel, Course, HeroId, Level } from './game/types'
 import { LevelScreen, HeroScreen, ResultScreen } from './screens'
-import Battle from './Battle'
+import './interface.css'
 import type { MatchSummary, PvpSetup } from './Battle'
-import { FriendScreen, RematchPanel, inviteCode } from './FriendScreen'
+import { inviteCode } from './net'
+const Battle = lazy(() => import('./Battle'))
+const FriendScreen = lazy(() => import('./FriendScreen').then(m => ({ default: m.FriendScreen })))
+const RematchPanel = lazy(() => import('./FriendScreen').then(m => ({ default: m.RematchPanel })))
 
 const Kingdoms = lazy(() => import('./Kingdoms'))
 
@@ -11,7 +14,7 @@ type Screen = 'kingdom' | 'level' | 'hero' | 'friend' | 'battle' | 'result'
 
 export default function App() {
   // mở bằng link mời (?room=MÃ) thì vào thẳng bước chọn nhân vật
-  const [invite, setInvite] = useState(inviteCode())
+  const [invite, setInvite] = useState(inviteCode)
   const [screen, setScreen] = useState<Screen>(invite ? 'hero' : 'level')
   const [level, setLevel] = useState<Level>('A1')
   const [course, setCourse] = useState<Course>('workplace')
@@ -31,7 +34,8 @@ export default function App() {
   return (
     <main className={`app ${screen === 'battle' ? 'app-battle' : ''}`}>
       <div className="backdrop" aria-hidden="true" style={{ backgroundImage: `url(${import.meta.env.BASE_URL}fx/arena-bg.webp)` }} />
-      {screen === 'level' && <LevelScreen course={course} onCourse={setCourse} initial={level} onNext={(l) => { setLevel(l); setScreen('hero') }} />}
+      <Suspense fallback={<p className="route-loading" role="status">Đang tải…</p>}>
+      {screen === 'level'  && <LevelScreen course={course} onCourse={setCourse} initial={level} onNext={(l) => { setLevel(l); setScreen('hero') }} />}
       {screen === 'kingdom' && <Suspense fallback={<p>Đang mở đấu trường…</p>}><Kingdoms level={level} course={course} onBack={() => setScreen('hero')} /></Suspense>}
       {screen === 'hero' && <HeroScreen onKingdom={() => setScreen('kingdom')} level={level} initialHero={hero} initialBot={bot} invite={invite || undefined}
         onBack={() => { clearInvite(); setScreen('level') }}
@@ -46,7 +50,9 @@ export default function App() {
           onStart={(p, l) => { setLevel(l); setPvp(p); setMatchKey((k) => k + 1); setScreen('battle') }} /> : undefined}
         onReplay={() => { if (summary.vs) { endPvp(); setScreen('friend') } else { setMatchKey((k) => k + 1); setScreen('battle') } }}
         onHome={() => { endPvp(); setScreen('level') }} />}
+      </Suspense>
     </main>
   )
 }
+
 
