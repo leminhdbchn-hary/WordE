@@ -87,7 +87,7 @@ function fxImage(name: string) {
   }
   return t
 }
-const IMG_ASPECT: Record<string, number> = { slash: 720 / 245, star: 420 / 417, comet: 640 / 217 }
+const IMG_ASPECT: Record<string, number> = { slash: 720 / 245, star: 420 / 417, comet: 640 / 217, ring: 720 / 250 }
 
 const rand = (a: number, b: number) => a + Math.random() * (b - a)
 
@@ -98,6 +98,7 @@ export class Vfx {
   private shakeAmt = 0
   private flashMesh: THREE.Mesh
   private flashMat: THREE.MeshBasicMaterial
+  private dimMat: THREE.MeshBasicMaterial
   private camBase = new THREE.Vector3()
   private scene: THREE.Scene
   private camera: THREE.PerspectiveCamera
@@ -111,6 +112,12 @@ export class Vfx {
     this.flashMesh.position.z = -1
     this.flashMesh.renderOrder = 999
     camera.add(this.flashMesh)
+    // tấm làm tối sân, nằm sau nhân vật (vẽ trước nhân vật nhờ renderOrder thấp)
+    this.dimMat = new THREE.MeshBasicMaterial({ color: 0x05030f, transparent: true, opacity: 0, depthTest: false, depthWrite: false, toneMapped: false })
+    const dimMesh = new THREE.Mesh(new THREE.PlaneGeometry(80, 40), this.dimMat)
+    dimMesh.position.set(0, 2, -4)
+    dimMesh.renderOrder = -5
+    scene.add(dimMesh)
     scene.add(camera)
   }
 
@@ -141,33 +148,176 @@ export class Vfx {
     return s
   }
 
+  /**
+   * Chiêu đặc trưng của từng tướng (ảnh strike-<tướng> của Minh).
+   * Đánh thường: bùng sáng ở tay → ảnh chiêu phóng ra, phồng dần, kéo vệt bóng mờ → nổ sao + vòng sóng.
+   * Chiêu đặc biệt: tối sân, vòng phép dưới chân, tụ lực → loạt 3 chiêu (chiêu cuối to nhất) → nổ lớn, chớp màu, rung.
+   */
   signature(skin: Skin, from: () => THREE.Vector3, to: () => THREE.Vector3, dir: number,
     leadMs: number, flightMs: number, big: boolean, active: () => boolean, land: () => void) {
-    const size = big ? 2.35 : 1.55
-    const sprite = this.pic('strike-' + skin, size)
+    const color = new THREE.Color(CHARACTERS[skin]?.projectile ?? CHARACTERS[skin]?.fx ?? '#ffd36b')
+    const name = 'strike-' + skin
+    const curve = skin === 'mage' || skin === 'ninja' || skin === 'monster-purple'
+    if (big) {
+      this.dim(0.5, leadMs + flightMs + 380)
+      this.groundCircle(() => from().setY(0.04), color, leadMs + 260)
+      this.rise(() => from().setY(0.05), color, leadMs)
+    }
+    // chiêu lớn: ba đòn bay nhanh nối nhau, đòn cuối to nhất chạm đích đúng lúc cũ
+    const fly = big ? flightMs * 0.5 : flightMs
+    const shots = big ? [
+      { delay: 0, size: 1.3, lift: 0.34, main: false },
+      { delay: flightMs * 0.22, size: 1.3, lift: -0.22, main: false },
+      { delay: flightMs * 0.5, size: 2.1, lift: 0, main: true },
+    ] : [{ delay: 0, size: 1.6, lift: 0, main: true }]
+    for (const sh of shots) {
+      this.bolt(name, color, from, to, dir, leadMs + sh.delay, fly, sh.size, sh.lift, curve, big, active, () => {
+        const at = to()
+        if (sh.main) {
+          land()
+          this.starBurst(at.clone().setZ(at.z + 0.1), big ? 2.3 : 1.25)
+          this.ring(at, color, big ? 2.0 : 1.3, big ? 0.55 : 0.4)
+          if (big) {
+            this.ring(at.clone().setY(0.05), color, 2.4, 0.6, true)
+            this.ring(at, 0xffffff, 1.6, 0.35)
+            this.flash(0.26, color)
+            this.shake(0.07)
+            this.sparks(at, 0xffffff, 14, 4.2, 0.1, 0.7)
+          } else {
+            this.flash(0.1, color)
+            this.shake(0.018)
+          }
+        } else {
+          this.pop(at, color, 0.2, 1.1, 0.25)
+          this.sparks(at, color, 6, 2.6)
+          this.shake(0.02)
+        }
+      })
+    }
+  }
+
+  /** Một ảnh chiêu bay: phồng ra khi rời tay, kéo bóng mờ phía sau, quầng sáng màu theo sau */
+  private bolt(name: string, color: THREE.Color, from: () => THREE.Vector3, to: () => THREE.Vector3, dir: number,
+    delayMs: number, flightMs: number, size: number, lift: number, curve: boolean, big: boolean,
+    active: () => boolean, onLand: () => void) {
+    const aspect = 366 / 448
+    const sprite = this.pic(name, size)
     sprite.visible = false
-    let elapsed = -leadMs
+    sprite.renderOrder = 14
+    const glow = this.dot(color, size * 0.55)
+    glow.visible = false
+    let elapsed = -delayMs, ghostT = 0
     let start: THREE.Vector3 | undefined
-    let landed = false
+    let landed = false, burst = false
+    const pos = new THREE.Vector3()
+    const end = () => { this.kill(sprite); this.kill(glow) }
     this.add((dt) => {
-      if (!active()) { this.kill(sprite); return false }
+      if (!active()) { end(); return false }
       elapsed += dt * 1000
       if (elapsed < 0) return true
       start ??= from()
+      if (!burst) { burst = true; this.pop(start, color, 0.15, big ? 1.0 : 0.7, 0.22); this.sparks(start, color, big ? 8 : 4, 2, 0.09, 0.35) }
       const k = Math.min(1, elapsed / flightMs)
-      const fade = Math.max(0, (elapsed - flightMs) / 170)
+      const e = k < 0.5 ? 2 * k * k : 1 - (-2 * k + 2) ** 2 / 2 // nhanh dần rồi chậm lại khi tới
       const arc = Math.sin(Math.PI * k)
-      sprite.visible = true
-      sprite.position.lerpVectors(start, to(), k)
-      if (skin === 'mage' || skin === 'ninja') sprite.position.y += arc * (big ? 0.43 : 0.19)
-      const tilt = skin === 'knight' ? 0.55 * (k - 0.4) : skin === 'axe' ? -0.23 : 0
-      sprite.material.rotation = tilt * dir
-      sprite.position.z += 0.24
-      const width = size * (0.65 + 0.35 * k)
-      sprite.scale.set(dir * width, width * 366 / 448, 1)
+      pos.lerpVectors(start, to(), e)
+      pos.y += arc * ((curve ? 0.32 : 0.08) * (big ? 1.3 : 1)) + lift * arc
+      pos.z += 0.24
+      sprite.visible = true; glow.visible = true
+      // mũi chiêu (bên phải ảnh) chạm đích chứ không phải tâm ảnh, để không che kín đối thủ
+      pos.x -= dir * size * 0.3 * e
+      sprite.position.copy(pos)
+      glow.position.copy(pos).setX(pos.x - dir * size * 0.22)
+      // phồng ra rất nhanh khi rời tay, kéo dài theo hướng bay lúc nhanh nhất
+      const grow = 0.35 + 0.65 * (1 - (1 - Math.min(1, k * 3.5)) ** 3)
+      const stretch = 1 + 0.35 * Math.sin(Math.PI * k)
+      const pulse = 1 + Math.sin(elapsed / 45) * 0.04
+      sprite.scale.set(dir * size * grow * stretch * pulse, size * aspect * grow / Math.sqrt(stretch) * pulse, 1)
+      sprite.material.rotation = (curve ? -0.5 * (k - 0.5) : 0.12 * Math.sin(elapsed / 90)) * dir
+      const fade = Math.max(0, (elapsed - flightMs) / 110)
       sprite.material.opacity = Math.max(0, 1 - fade)
-      if (!landed && k === 1) { landed = true; land() }
-      if (fade >= 1) { this.kill(sprite); return false }
+      glow.material.opacity = 0.55 * Math.max(0, 1 - fade)
+      // bóng mờ phía sau
+      ghostT += dt
+      if (k < 1 && ghostT > 0.028) {
+        ghostT = 0
+        const g = this.pic(name, size, true)
+        g.renderOrder = 13
+        g.position.copy(pos)
+        g.material.rotation = sprite.material.rotation
+        const sx = sprite.scale.x, sy = sprite.scale.y
+        let u = 0
+        this.add((d) => {
+          u += d / 0.14
+          g.scale.set(sx * (1 - 0.35 * u), sy * (1 - 0.35 * u), 1)
+          g.material.opacity = 0.42 * (1 - u)
+          if (u >= 1) { this.kill(g); return false }
+          return true
+        })
+      }
+      if (!landed && k === 1) { landed = true; onLand() }
+      if (fade >= 1) { end(); return false }
+      return true
+    })
+  }
+
+  /** Vòng phép (ảnh vòng sáng của Minh) xoay và lớn dần dưới chân người tung chiêu */
+  private groundCircle(at: () => THREE.Vector3, color: THREE.Color, ms: number) {
+    const w = 2.4
+    const outer = this.pic('ring', w, true)
+    const inner = this.pic('ring', w * 0.62, true)
+    for (const r of [outer, inner]) { r.material.color = color.clone().lerp(new THREE.Color(0xffffff), 0.35); r.renderOrder = 2 }
+    let t = 0
+    const life = ms / 1000
+    this.add((dt) => {
+      t += dt
+      const k = Math.min(1, t / life)
+      const p = at()
+      const g = 0.4 + 0.6 * (1 - (1 - Math.min(1, k * 2.2)) ** 3)
+      const pulse = 1 + Math.sin(t * 14) * 0.04
+      outer.position.copy(p); inner.position.copy(p).setY(p.y + 0.01)
+      outer.scale.set(w * g * pulse, w * g * pulse / IMG_ASPECT.ring, 1)
+      inner.scale.set(w * 0.62 * g / pulse, w * 0.62 * g / pulse / IMG_ASPECT.ring, 1)
+      const a = k < 0.8 ? Math.min(1, k * 4) : 1 - (k - 0.8) / 0.2
+      outer.material.opacity = a; inner.material.opacity = a * 0.8
+      if (k >= 1) { this.kill(outer); this.kill(inner); return false }
+      return true
+    })
+  }
+
+  /** Hạt sáng bay lên từ mặt sân quanh người tung chiêu */
+  private rise(at: () => THREE.Vector3, color: THREE.Color, ms: number) {
+    let t = 0, spawn = 0
+    const life = ms / 1000
+    this.add((dt) => {
+      t += dt; spawn += dt
+      while (spawn > 0.03) {
+        spawn -= 0.03
+        const s = this.dot(Math.random() < 0.3 ? 0xffffff : color, rand(0.06, 0.13))
+        const o = at().add(new THREE.Vector3(rand(-0.9, 0.9), 0, rand(-0.3, 0.3)))
+        const v = rand(1.1, 2.2)
+        let u = 0
+        this.add((d) => {
+          u += d / 0.7
+          s.position.set(o.x + Math.sin(u * 9) * 0.04, o.y + v * u * 0.9, o.z)
+          s.material.opacity = Math.sin(Math.PI * Math.min(1, u))
+          if (u >= 1) { this.kill(s); return false }
+          return true
+        })
+      }
+      return t < life
+    })
+  }
+
+  /** Tối sân trong lúc tung chiêu đặc biệt (tấm đen nằm sau hai nhân vật) */
+  dim(amount: number, ms: number) {
+    let t = 0
+    const life = ms / 1000
+    this.add((dt) => {
+      t += dt
+      const k = Math.min(1, t / life)
+      this.dimMat.opacity = amount * (k < 0.15 ? k / 0.15 : k < 0.75 ? 1 : 1 - (k - 0.75) / 0.25)
+      if (k >= 1) { this.dimMat.opacity = 0; return false }
       return true
     })
   }
@@ -198,8 +348,8 @@ export class Vfx {
   starBurst(at: THREE.Vector3, size: number) {
     const s = this.pic('star', size)
     s.position.copy(at)
-    s.position.z += 0.2
-    s.renderOrder = 13
+    s.position.z += 0.3
+    s.renderOrder = 16
     let t = 0
     const life = 0.42
     const spin = rand(-1.5, 1.5)
@@ -493,7 +643,7 @@ export class Vfx {
   /** Dựng sẵn các hiệu ứng một lần để chiêu đầu tiên không bị khựng (biên dịch shader) */
   warm(renderer: THREE.WebGLRenderer) {
     const d = this.dot(0xffffff, 0.1)
-    const pics = ['slash', 'star', 'comet', ...Object.keys(CHARACTERS).map(s => 'strike-' + s)].map((n) => this.pic(n, 0.1))
+    const pics = ['slash', 'star', 'comet', 'ring', ...Object.keys(CHARACTERS).map(s => 'strike-' + s)].map((n) => this.pic(n, 0.1))
     const m = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, toneMapped: false })
     const r = new THREE.Mesh(new THREE.RingGeometry(0.86, 1, 8), m)
     this.scene.add(r)
@@ -502,7 +652,10 @@ export class Vfx {
   }
 
   shake(amount: number) { this.shakeAmt = Math.max(this.shakeAmt, amount) }
-  flash(amount: number) { this.flashMat.opacity = Math.max(this.flashMat.opacity, amount) }
+  flash(amount: number, color: THREE.ColorRepresentation = 0xffffff) {
+    if (amount >= this.flashMat.opacity) this.flashMat.color.set(color).lerp(new THREE.Color(0xffffff), 0.5)
+    this.flashMat.opacity = Math.max(this.flashMat.opacity, amount)
+  }
 
   update(dt: number) {
     // hiệu ứng mới sinh ra trong lúc cập nhật được nối vào danh sách mới, không bị mất
