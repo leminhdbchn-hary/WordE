@@ -1,7 +1,7 @@
 import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { BotLevel, Course, Fighter, HeroId, Level, Question } from './game/types'
 import { makeCourseMatch, shuffle, spoken } from './game/questions'
-import { QUESTIONS_PER_MATCH, REVEAL_MS, SECONDS_PER_QUESTION, heroById } from './game/rules'
+import { MAX_HP, QUESTIONS_PER_MATCH, REVEAL_MS, SECONDS_PER_QUESTION, heroById } from './game/rules'
 import { canSpeak, revealText, speak, stopSpeaking } from './speech'
 import { recordResult } from './game/review'
 import { AttackSprite } from './arena3d/AttackSprite'
@@ -21,7 +21,12 @@ import { CHARACTERS, FOOTWORK, MONSTERS, type Skin } from './arena3d/characters'
 import KingdomArena, { factions, skillName, type Strike } from './KingdomArena'
 import './kingdoms.css'
 const noop = () => {}
-const teamHP = 500
+function TeamBar({ label, hp }: { label: string; hp: number }) {
+  return <div className="hp-details"><div className="hp-row"><span>{label}</span><b>{hp}/{MAX_HP}</b></div>
+    <div className="hp-track" role="progressbar" aria-label={'Máu '+label} aria-valuenow={hp} aria-valuemin={0} aria-valuemax={MAX_HP}>
+      <div className="hp-fill" style={{width: hp/MAX_HP*100+'%', background: hp<=25?'#f07863':'#55d990'}} />
+    </div></div>
+}
 function teamSpecial(user: Fighter, foe: Fighter, by: 'me' | 'bot'): [Fighter, Fighter, HitEvent[]] {
   if (!user.specialReady) return [user, foe, []]
   return [{ ...user, specialReady: false }, { ...foe, hp: Math.max(0, foe.hp - 25) }, [{by, amount:25, blocked:false, label:'Tuyệt kỹ!'}]]
@@ -89,7 +94,7 @@ export default function Battle({ course, level, hero, botLevel, pvp, onDone, onQ
   const specialAttack = teams ? teamSpecial : castSpecial
   const [strikes, setStrikes] = useState<Strike[]>([])
   const nextStrike = useCallback(() => setStrikes(queue => queue.slice(1)), [])
-  const buildFighter = (id: HeroId) => teams ? { ...newFighter('ninja'), hp: teamHP } : newFighter(id)
+  const buildFighter = (id: HeroId) => teams ? { ...newFighter('ninja'), hp: MAX_HP } : newFighter(id)
   const [fighters, setFighters] = useState<{ me: Fighter; bot: Fighter }>(() => ({ me: buildFighter(hero), bot: buildFighter(botHero) }))
   const [idx, setIdx] = useState(0)
   const [sayChoices, setSayChoices] = useState(false)
@@ -112,6 +117,8 @@ export default function Battle({ course, level, hero, botLevel, pvp, onDone, onQ
   stateRef.current = fighters
   const mistakes = useRef<Mistake[]>([])
   const fxId = useRef(0)
+  const active = useRef(true)
+  useEffect(() => { active.current = true; return () => { active.current = false } }, [])
   const ended = useRef(false)
   const arena = useRef<ArenaHandle>(null)
   // trạng thái đấu với bạn (máy chủ phòng giữ câu trả lời của hai bên)
@@ -163,14 +170,14 @@ export default function Battle({ course, level, hero, botLevel, pvp, onDone, onQ
   }, [hero, botSkin, teams])
 
   const finishMatch = useCallback((me: Fighter, bot: Fighter, asked: number, leftEarly = false) => {
-    if (ended.current) return
+    if (!active.current || ended.current) return
     ended.current = true
     const res = outcome(me, bot)
     setWinner(res === 'win' ? 'me' : res === 'lose' ? 'bot' : null)
     const ko = me.hp <= 0 || bot.hp <= 0
     if (res === 'win') { arena.current?.play('bot', 'death'); arena.current?.play('me', 'victory') }
     else if (res === 'lose') { arena.current?.play('me', 'death'); arena.current?.play('bot', 'victory') }
-    setTimeout(() => onDone({
+    setTimeout(() => active.current && onDone({
       outcome: res, score: finalScore(me, res, botLevel), correct: me.correct, asked, timeMs: me.totalTimeMs,
       bestCombo: me.bestCombo, mistakes: mistakes.current, koAt: ko ? asked : null, level, bot: botLevel,
       vs: pvp?.oppName, leftEarly,
@@ -230,7 +237,7 @@ export default function Battle({ course, level, hero, botLevel, pvp, onDone, onQ
       const [b2, m2, ev] = specialAttack(bot, me, 'bot')
       setFighters({ me: m2, bot: b2 })
       showEvents(ev)
-      if (m2.hp <= 0) setTimeout(() => finishMatch(m2, b2, idx), 1200)
+      if (m2.hp <= 0) { setPhase('reveal'); setTimeout(() => finishMatch(m2, b2, idx), 1200) }
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [phase, idx])
@@ -246,7 +253,7 @@ export default function Battle({ course, level, hero, botLevel, pvp, onDone, onQ
     const { me, bot } = stateRef.current
     const r = resolveRound(me, bot,
       { correct: mine.opt === qq.answer, timeMs: mine.timeMs ?? questionMs },
-      { correct: theirs.opt === qq.answer, timeMs: theirs.timeMs ?? questionMs })
+      { correct: theirs.opt === qq.answer, timeMs: theirs.timeMs ?? questionMs }, !!teams)
     const meNext = { ...r.me, prophecyLeft: Math.max(0, r.me.prophecyLeft - (me.prophecyLeft > 0 ? 1 : 0)) }
     const botNext = { ...r.bot, prophecyLeft: Math.max(0, r.bot.prophecyLeft - (bot.prophecyLeft > 0 ? 1 : 0)) }
     net.send({ t: 'r', idx: i, host: meNext, guest: botNext, events: r.events, hostPick: mine.opt, guestPick: theirs.opt })
@@ -436,9 +443,9 @@ export default function Battle({ course, level, hero, botLevel, pvp, onDone, onQ
         }}><SpeakerIcon muted={!autoRead} /></button>}
       </header>
       <div className="duel-hud">
-        {teams ? <div>Bạn · {factions[teams[0]]}<br/><strong>{me.hp} HP</strong></div> : <HpBar skin={me.hero} label="Bạn" hp={me.hp} color="#55d990" />}
+        {teams ? <TeamBar label={'Bạn · '+factions[teams[0]]} hp={me.hp} /> : <HpBar skin={me.hero} label="Bạn" hp={me.hp} color="#55d990" />}
         <span className="duel-clock" aria-label="Thời gian">{timerText}</span>
-        {teams ? <div>{opponent} · {factions[teams[1]]}<br/><strong>{bot.hp} HP</strong></div> : <HpBar skin={botSkin} label={opponent} hp={bot.hp} color="#55d990" right />}
+        {teams ? <TeamBar label={opponent+' · '+factions[teams[1]]} hp={bot.hp} /> : <HpBar skin={botSkin} label={opponent} hp={bot.hp} color="#55d990" right />}
       </div>
       {teams ? <KingdomArena left={teams[0]} right={teams[1]} strike={strikes[0] ?? null} onRest={nextStrike} onHit={noop} onReady={noop} /> : <Suspense fallback={arena2D}>
         <Arena3D ref={arena} me={me.hero} bot={botSkin} fallback={arena2D}>
@@ -446,6 +453,7 @@ export default function Battle({ course, level, hero, botLevel, pvp, onDone, onQ
           <div className="fx-right">{fx.filter((f) => f.target === 'bot').map((f) => <span key={f.id} className={`float ${f.kind}`}>{f.text}</span>)}</div>
         </Arena3D>
       </Suspense>}
+      {teams && phase === 'reveal' && picked !== q.answer && botPick !== q.answer && <small role="status">Cả hai trả lời sai hoặc hết giờ · mỗi phe mất 8 HP</small>}
       <div className="duel-progress">
         <progress aria-label="Tiến độ trận đấu" value={idx + 1} max={questions.length} />
         <b>Câu {idx + 1}/{questions.length}</b>

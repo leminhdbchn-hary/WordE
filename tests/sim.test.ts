@@ -120,3 +120,26 @@ test('hội thoại nhập vai: mỗi trình độ 15 đoạn, mỗi đoạn 6 l
     }
   }
 })
+
+test('Tam Quốc 5v5 kết thúc bằng KO trước câu 15 kể cả khi cả hai hết giờ', () => {
+  const scenarios = [
+    (round: number) => [round % 2 === 0, round % 2 === 1],
+    () => [true, true],
+    () => [true, false],
+    () => [false, true],
+    () => [false, false],
+  ]
+  for (const answers of scenarios) {
+    let me = newFighter('ninja'), bot = newFighter('ninja')
+    let rounds = 0
+    while (me.hp && bot.hp && rounds < 15) {
+      const [mine, theirs] = answers(rounds++)
+      const result = resolveRound(me, bot, { correct: mine, timeMs: mine ? 9000 : null },
+        { correct: theirs, timeMs: theirs ? 9500 : null }, true)
+      me = result.me
+      bot = result.bot
+    }
+    assert.ok(rounds < 15)
+    assert.equal(Math.min(me.hp, bot.hp), 0)
+  }
+})

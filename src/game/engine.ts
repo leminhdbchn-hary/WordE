@@ -62,22 +62,27 @@ export function attackRaw(f: Fighter, timeMs: number): number {
 export interface RoundResult { me: Fighter; bot: Fighter; events: HitEvent[] }
 
 /** Giải quyết một câu: cả hai cập nhật, ai đúng thì đánh, ai nhanh đánh trước; gục thì không đánh lại. */
-export function resolveRound(me: Fighter, bot: Fighter, myA: Answer, botA: Answer): RoundResult {
+export function resolveRound(me: Fighter, bot: Fighter, myA: Answer, botA: Answer, teamBattle = false): RoundResult {
   let m = applyAnswer(me, myA)
   let b = applyAnswer(bot, botA)
   const events: HitEvent[] = []
   const attackers: { who: 'me' | 'bot'; t: number }[] = []
   if (myA.correct && myA.timeMs !== null) attackers.push({ who: 'me', t: myA.timeMs })
   if (botA.correct && botA.timeMs !== null) attackers.push({ who: 'bot', t: botA.timeMs })
+  if (teamBattle && !attackers.length) {
+    m = { ...m, hp: Math.max(0, m.hp - 8) }
+    b = { ...b, hp: Math.max(0, b.hp - 8) }
+  }
+  const scale = teamBattle ? 2 : 1
   attackers.sort((x, y) => x.t - y.t)
   for (const a of attackers) {
     if (a.who === 'me') {
       if (m.hp <= 0) continue
-      const [nb, ev] = hit(b, m.hero, attackRaw(m, a.t), 'me', m.combo >= COMBO_BOOST_AT ? 'Combo!' : '')
+      const [nb, ev] = hit(b, m.hero, attackRaw(m, a.t) * scale, 'me', m.combo >= COMBO_BOOST_AT ? 'Combo!' : '')
       b = nb; events.push(ev)
     } else {
       if (b.hp <= 0) continue
-      const [nm, ev] = hit(m, b.hero, attackRaw(b, a.t), 'bot', b.combo >= COMBO_BOOST_AT ? 'Combo!' : '')
+      const [nm, ev] = hit(m, b.hero, attackRaw(b, a.t) * scale, 'bot', b.combo >= COMBO_BOOST_AT ? 'Combo!' : '')
       m = nm; events.push(ev)
     }
   }

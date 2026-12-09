@@ -17,7 +17,7 @@ function Portrait({f,i}:{f:number;i:number}) {
   return <span aria-hidden="true" className="king-portrait" style={{backgroundImage:'url('+asset('portraits')+')',backgroundSize:'500% 400%',backgroundPosition:(i*25)+'% '+(f*100/3)+'%'}}/>
 }
 
-const teamHealth = MAX_HP * 5
+const teamHealth = MAX_HP
 type TeamStrike = Strike & { damage: number; special?: boolean }
 
 function Match({left,right,level,course,onBack}:{left:number;right:number;level:Level;course:Course;onBack:()=>void}) {
@@ -37,6 +37,7 @@ function Match({left,right,level,course,onBack}:{left:number;right:number;level:
   const [strike,setStrike]=useState<TeamStrike|null>(null),[done,setDone]=useState(false)
   const [ready,setReady]=useState(false),[fighter,setFighter]=useState(()=>newFighter('axe'))
   const [message,setMessage]=useState(''),[history,setHistory]=useState<string[]>([])
+  const healthRef=useRef(hp)
   const locked=useRef(false)
   const questionStarted=useRef(0)
   const q=questions[round]
@@ -48,11 +49,13 @@ function Match({left,right,level,course,onBack}:{left:number;right:number;level:
     if(!strike)return
     const victim=1-strike.side
     const damage=strike.damage
-    setHp(h=>h.map((v,i)=>i===victim?Math.max(0,v-damage):v))
+    healthRef.current=healthRef.current.map((v,i)=>i===victim?Math.max(0,v-damage):v)
+    setHp(healthRef.current)
     setMessage(generals[victim===0?left:right][strike.target]+' trúng chiêu  −'+damage)
   },[strike,left,right])
   const onRest=useCallback(()=>{
     if(!strike)return
+    if(healthRef.current.includes(0)){setStrike(null);setDone(true);return}
     if(strike.special){
       setStrike(null);setMessage('');locked.current=false
       if(picked!==null)setDone(true)
@@ -66,7 +69,7 @@ function Match({left,right,level,course,onBack}:{left:number;right:number;level:
       return
     }
     setRound(round+1);setPicked(null);setMessage('');locked.current=false
-  },[strike,round,questions.length,correct,picked,fighter.specialReady])
+  },[strike,round,questions.length,picked,fighter.specialReady])
   useEffect(()=>{
     if(!ready||done)return
     questionStarted.current=performance.now()
@@ -109,7 +112,7 @@ function Match({left,right,level,course,onBack}:{left:number;right:number;level:
     <div className="king-question"><div className="duel-progress"><progress aria-label="Tiến độ trận đấu" value={round+1} max={questions.length}/><b>Câu {round+1}/{questions.length}</b></div>{done?<><header className="team-finale" data-result={result} style={factionStyle(left)}>
         <div className="finale-lineup" aria-hidden="true">{[0,1,3,4,2].map(i=><Portrait key={i} f={left} i={i}/>)}</div>
         <p>Đội hình {factions[left]}</p><h2>{result==='win'?'Chiến thắng!':result==='draw'?'Hòa trận':'Thất bại'}</h2>
-      </header><div className="king-stats"><div><small>Câu đúng</small><b>{fighter.correct}/{questions.length}</b></div><div><small>Combo dài nhất</small><b>×{fighter.bestCombo}</b></div><div><small>Điểm</small><b>{fighter.score}</b></div></div>{history.length>0&&<details><summary>Ôn câu sai</summary>{history.map((s,i)=><p key={i}>{s}</p>)}</details>}<button className="primary" onClick={onBack}>Chọn đội hình</button></>:<>
+      </header><div className="king-stats"><div><small>Câu đúng</small><b>{fighter.correct}/{round+(picked!==null?1:0)}</b></div><div><small>Combo dài nhất</small><b>×{fighter.bestCombo}</b></div><div><small>Điểm</small><b>{fighter.score}</b></div></div>{history.length>0&&<details><summary>Ôn câu sai</summary>{history.map((s,i)=><p key={i}>{s}</p>)}</details>}<button className="primary" onClick={onBack}>Chọn đội hình</button></>:<>
       <div className="question"><small>{q.word.topic}</small><h3>{q.kind==='listen'?'Nghe và chọn từ đúng':q.prompt}</h3></div>
       {(q.kind==='listen'||q.kind==='reply')&&<button onClick={()=>speak(q.hear?spoken(q.hear):q.word.word)}>Nghe lại</button>}
       {q.kind==='order'&&q.chunks?<OrderBuilder key={round} chunks={q.chunks} answer={q.answer} phase={!ready||(strike?.special&&picked===null)?'wait':picked===null?'question':'reveal'} picked={picked} onDone={answer}/>:<div className="king-options">{q.options.map((v,i)=><button key={i} disabled={!ready||picked!==null||!!strike} className={'answer '+(picked!==null&&v===q.answer?'correct':v===picked?'incorrect':'')} onClick={()=>answer(v)}>{v}</button>)}</div>}
