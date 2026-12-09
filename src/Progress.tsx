@@ -6,6 +6,7 @@ import { learnedIds, masteredIds } from './game/progress'
 import { reviewCount } from './game/review'
 import { DIALOGUES, dialogScores } from './game/dialogues'
 import type { Course, Level } from './game/types'
+import { getVoice, setVoice, speak, type VoiceChoice } from './speech'
 
 const LV: Level[] = ['A1', 'A2', 'B1', 'B2', 'C1']
 const COURSES: [Course, string][] = [['workplace', 'Giao tiếp công sở'], ['general', 'Từ vựng tổng hợp']]
@@ -18,6 +19,8 @@ export function ProgressScreen({ course, level, onBack, onLearn }: { course: Cou
   const rev = useMemo(() => reviewCount(), [tick])
   const [code, setCode] = useState('')
   const [msg, setMsg] = useState('')
+  const [voice, setV] = useState<VoiceChoice>(getVoice)
+  const pickVoice = (v: VoiceChoice) => { setVoice(v); setV(v); speak('Can you speak more slowly, please?') }
   const learned = learnedIds(), mastered = masteredIds()
   const dlg = dialogScores()
   const max = Math.max(s.goal, ...s.days.map((d) => d.log?.xp ?? 0))
@@ -38,7 +41,7 @@ export function ProgressScreen({ course, level, onBack, onLearn }: { course: Cou
 
   return (
     <section className="screen progress-screen">
-      <div className="topbar"><BackButton onClick={onBack} /><h1 className="h2">Tiến độ học</h1></div>
+      <div className="topbar"><BackButton onClick={onBack} /><h1 className="h2">Tiến độ và cài đặt</h1></div>
 
       <div className="prog-hero">
         <div className="prog-streak"><span aria-hidden="true">🔥</span><b>{s.streak}</b><small>ngày liên tiếp</small></div>
@@ -119,6 +122,16 @@ export function ProgressScreen({ course, level, onBack, onLearn }: { course: Cou
             return <div key={l}><b>{done.length}/{ds.length}</b><small>{l}</small></div>
           })}
         </div>
+      </div>
+
+      <div>
+        <p className="label">Giọng đọc tiếng Anh</p>
+        <div className="grid3 goal-pick">
+          {([['f', 'Nữ', 'giọng Mỹ'], ['m', 'Nam', 'giọng Mỹ'], ['mix', 'Luân phiên', 'nghe cả hai']] as [VoiceChoice, string, string][]).map(([v, name, desc]) => (
+            <button key={v} type="button" className="pill" aria-pressed={voice === v} onClick={() => pickVoice(v)}><b>{name}</b><small>{desc}</small></button>
+          ))}
+        </div>
+        <small className="muted">Bấm để nghe thử. Nghe nhiều giọng giúp quen tai khi nói chuyện thật.</small>
       </div>
 
       <div className="prog-backup">

@@ -54,21 +54,42 @@ export function revealText(q: { kind: string; answer: string; office?: boolean; 
   return q.word.word
 }
 
+// Giọng đọc: f = nữ (af_heart, audio/words), m = nam (am_michael, audio/m), mix = luân phiên
+export type VoiceChoice = 'f' | 'm' | 'mix'
+const VOICE_KEY = 'wd-voice'
+export function getVoice(): VoiceChoice {
+  try { const v = localStorage.getItem(VOICE_KEY); return v === 'm' || v === 'mix' ? v : 'f' } catch { return 'f' }
+}
+export function setVoice(v: VoiceChoice) { try { localStorage.setItem(VOICE_KEY, v) } catch { /* bỏ qua */ } }
+let flip = false
+function folders(): string[] {
+  const v = getVoice()
+  const male = v === 'm' || (v === 'mix' && (flip = !flip))
+  return male ? ['m', 'words'] : ['words']
+}
+
 export function speak(text: string, rate = 0.8) {
   const slug = audioSlug(text)
+  const dirs = folders().filter((d) => !missing.has(d + '/' + slug))
   try { current?.pause() } catch { /* bỏ qua */ }
   current = null
   if (hasWebSpeech()) { try { window.speechSynthesis.cancel() } catch { /* bỏ qua */ } }
-  if (!slug || !hasAudio() || missing.has(slug)) { speakSynth(text, rate); return }
+  if (!slug || !hasAudio() || !dirs.length) { speakSynth(text, rate); return }
+  playFile(text, slug, dirs, rate)
+}
+
+function playFile(text: string, slug: string, dirs: string[], rate: number) {
+  const [dir, ...rest] = dirs
   try {
-    const a = new Audio(`${import.meta.env.BASE_URL}audio/words/${slug}.mp3`)
+    const a = new Audio(`${import.meta.env.BASE_URL}audio/${dir}/${slug}.mp3`)
     current = a
     let fell = false
     const fallback = (notFound: boolean) => {
       if (fell || current !== a) return
       fell = true
-      if (notFound) missing.add(slug)
-      speakSynth(text, rate)
+      if (notFound) missing.add(dir + '/' + slug)
+      if (notFound && rest.length) playFile(text, slug, rest, rate)
+      else speakSynth(text, rate)
     }
     a.addEventListener('error', () => fallback(true))
     const p = a.play()
