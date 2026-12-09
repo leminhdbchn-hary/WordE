@@ -3,7 +3,7 @@ import type { BotLevel, Course, HeroId, Level } from './game/types'
 import { LevelScreen, HeroScreen, ResultScreen } from './screens'
 import './interface.css'
 import type { MatchSummary, PvpSetup } from './Battle'
-import { inviteCode } from './net'
+import { cleanCode } from './net'
 const Battle = lazy(() => import('./Battle'))
 const FriendScreen = lazy(() => import('./FriendScreen').then(m => ({ default: m.FriendScreen })))
 const RematchPanel = lazy(() => import('./FriendScreen').then(m => ({ default: m.RematchPanel })))
@@ -14,7 +14,7 @@ type Screen = 'kingdom' | 'level' | 'hero' | 'friend' | 'battle' | 'result'
 
 export default function App() {
   // mở bằng link mời (?room=MÃ) thì vào thẳng bước chọn nhân vật
-  const [invite, setInvite] = useState(inviteCode)
+  const [invite, setInvite] = useState(() => cleanCode(new URLSearchParams(location.search).get('room') ?? ''))
   const [screen, setScreen] = useState<Screen>(invite ? 'hero' : 'level')
   const [level, setLevel] = useState<Level>('A1')
   const [course, setCourse] = useState<Course>('workplace')
