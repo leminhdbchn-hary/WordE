@@ -105,6 +105,7 @@ export default function KingdomArena({left,right,strike,onHit,onRest,onReady}:{
     const c=canvas?.getContext('2d')
     if(!canvas || !c || images.length!==11)return
     let request=0, hit=false
+    const reduceMotion=window.matchMedia('(prefers-reduced-motion: reduce)').matches
     const sparks=makeSparks(strike?.empowered?26:14)
     const fx=fxRef.current
     const start=performance.now(), W=1280,H=720
@@ -128,7 +129,7 @@ export default function KingdomArena({left,right,strike,onHit,onRest,onReady}:{
       const big=!!strike?.empowered, ult=!!strike?.special
       // rung màn hình ngay sau khi trúng
       const shakeK=strike&&t>=impactPhase?Math.max(0,1-(t-impactPhase)/.14):0
-      const shake=shakeK*(ult?14:big?8:4)
+      const shake=reduceMotion?0:shakeK*(ult?14:big?8:4)
       c.save();if(shake)c.translate((Math.random()*2-1)*shake,(Math.random()*2-1)*shake)
       c.drawImage(images[0],-16,-9,W+32,H+18)
       const side=strike?.side??0, actor=strike?.actor??0, victim=strike?.target??0
@@ -192,7 +193,7 @@ export default function KingdomArena({left,right,strike,onHit,onRest,onReady}:{
         }
       }
       c.restore()
-      if(strike&&t>=impactPhase){const fl=Math.max(0,1-(t-impactPhase)/.08)*(ult?.42:big?.25:.1);if(fl>0){c.fillStyle='rgba(255,250,235,'+fl+')';c.fillRect(0,0,W,H)}}
+      if(!reduceMotion&&strike&&t>=impactPhase){const fl=Math.max(0,1-(t-impactPhase)/.08)*(ult?.42:big?.25:.1);if(fl>0){c.fillStyle='rgba(255,250,235,'+fl+')';c.fillRect(0,0,W,H)}}
       if(strike&&t>=impactPhase&&!hit){hit=true;onHit()}
       if(strike){if(t<1)request=requestAnimationFrame(draw);else onRest()}
     }
