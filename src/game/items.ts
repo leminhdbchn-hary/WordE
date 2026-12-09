@@ -1,6 +1,6 @@
 // Danh sách "mục học" chung cho cả hai khóa, dùng cho chế độ Học và trang tiến độ.
 import type { Course, Level } from './types'
-import { WORDS } from './words'
+import { WORDS } from './vocab'
 import { workplace } from './workplace'
 import { dueIds } from './review'
 import { learnedIds } from './progress'

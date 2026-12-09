@@ -1,7 +1,7 @@
 import type { Level, Question, QuestionKind, Word } from './types'
 import type { Course } from './types'
 import { workplace } from './workplace'
-import { WORDS } from './words'
+import { WORDS } from './vocab'
 import { dueIds } from './review'
 import { learnedIds, masteredIds } from './progress'
 import { canRecognize } from '../recognize'
@@ -41,10 +41,12 @@ export function pickDistractors(t: Word, pool: Word[] = WORDS, rnd = Math.random
 }
 
 export const BLANK = '_____'
+const wordRe = (word: string) => new RegExp(`\\b${word.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b`, 'i')
 export function blankOut(sentence: string, word: string): string {
-  const re = new RegExp(`\\b${word.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b`, 'i')
-  return sentence.replace(re, BLANK)
+  return sentence.replace(wordRe(word), BLANK)
 }
+/** câu ví dụ có chứa đúng nguyên dạng từ/cụm từ để đục lỗ không */
+export const canBlank = (w: Word) => !!w.example && wordRe(w.word).test(w.example)
 
 export function makeQuestion(word: Word, kind: QuestionKind, rnd = Math.random): Question {
   const d = pickDistractors(word, WORDS, rnd, kind !== 'fill')
@@ -67,7 +69,7 @@ export function makeQuestion(word: Word, kind: QuestionKind, rnd = Math.random):
 /** Chọn dạng câu: dịch 2 chiều luôn có; điền chỗ trống khi từ có câu ví dụ; nghe khi máy đọc được. */
 export function pickKind(word: Word, canSpeak: boolean, rnd = Math.random): QuestionKind {
   const kinds: [QuestionKind, number][] = [['en-vi', 3], ['vi-en', 3]]
-  if (word.example) kinds.push(['fill', 3])
+  if (canBlank(word)) kinds.push(['fill', 3])
   if (canSpeak) kinds.push(['listen', 2])
   if (canRecognize()) kinds.push(['say', 2])
   const total = kinds.reduce((s, [, w]) => s + w, 0)

@@ -1,5 +1,5 @@
 // In ra mọi câu/từ tiếng Anh cần file giọng đọc: npx tsx tools/tts_list.ts > all.json
-import { WORDS } from '../src/game/words'
+import { WORDS } from '../src/game/vocab'
 import { workplace } from '../src/game/workplace'
 import { spoken } from '../src/game/questions'
 import { DIALOGUES } from '../src/game/dialogues'

@@ -2,7 +2,7 @@
 
 Game 1 đấu 1 trên web: trả lời câu hỏi từ vựng tiếng Anh thật nhanh để tấn công đối thủ. Hiện chơi với máy (3 mức dễ / vừa / khó), sân đấu 3D.
 
-- 606 từ vựng từ A1 đến C1, 4 dạng câu: Anh → Việt, Việt → Anh, điền chỗ trống, nghe chọn từ
+- Khoảng 1.550 từ và cụm từ từ A1 đến C1 (gồm ~950 từ A1–A2 theo danh sách CEFR-J và 120 cụm từ thông dụng), 4 dạng câu: Anh → Việt, Việt → Anh, điền chỗ trống, nghe chọn từ
 - 4 nhân vật: Hiệp sĩ Lá Chắn, Chiến binh Rìu, Ninja Bóng Đêm, Pháp sư Tinh Tú
 - 100 HP, 15 câu, mỗi câu 10 giây; trả lời càng nhanh đòn càng mạnh, chuỗi đúng ≥ 3 nhân 1,5; đúng 5 câu liên tiếp mở chiêu đặc biệt
 
@@ -45,3 +45,7 @@ Robot tạm thời: "RobotExpressive" của Quaternius, giấy phép CC0. Pháp 
 ## Từ vựng
 
 Bảng từ vựng gốc nằm trên Google Sheet của dự án. Danh sách trong game ở `src/game/words.ts`.
+
+Từ bổ sung ở `src/game/wordsExtra.ts` (ghép chung trong `src/game/vocab.ts`): các từ A1–A2 chọn theo **CEFR-J Vocabulary Profile 1.5** (© Tono Laboratory, Tokyo University of Foreign Studies, phát hành qua openlanguageprofiles.org, được phép dùng kèm trích dẫn nguồn), cùng khoảng 120 cụm từ thông dụng (make a decision, take a break...). Nghĩa tiếng Việt, chủ đề và câu ví dụ do Claude soạn, nên nhờ giáo viên duyệt.
+
+Thêm từ mới thì phải tạo giọng đọc: `npx tsx tools/tts_list.ts` rồi chạy `tools/tts_build.py` cho các câu còn thiếu.

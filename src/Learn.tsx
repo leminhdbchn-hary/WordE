@@ -6,7 +6,7 @@ import { canSpeak, speak, stopSpeaking } from './speech'
 import { BackButton } from './components'
 import { SayCheck, PASS } from './SayCheck'
 
-const POS: Record<string, string> = { n: 'danh từ', v: 'động từ', adj: 'tính từ', adv: 'trạng từ' }
+const POS: Record<string, string> = { n: 'danh từ', v: 'động từ', adj: 'tính từ', adv: 'trạng từ', phrase: 'cụm từ' }
 
 const Speaker = () => (
   <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M11 5 6 9H2v6h4l5 4z" /><path d="M15.5 8.5a5 5 0 0 1 0 7M19 5a10 10 0 0 1 0 14" /></svg>

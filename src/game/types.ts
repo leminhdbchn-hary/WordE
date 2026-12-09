@@ -1,5 +1,5 @@
 export type Level = 'A1' | 'A2' | 'B1' | 'B2' | 'C1'
-export type Pos = 'n' | 'v' | 'adj' | 'adv'
+export type Pos = 'n' | 'v' | 'adj' | 'adv' | 'phrase'
 export interface Word { word: string; pos: Pos; vi: string; level: Level; topic: string; example: string }
 
 export type Course = 'workplace' | 'general'
