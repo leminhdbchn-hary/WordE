@@ -15,7 +15,7 @@ const PLAY = 'M6 4l14 8-14 8z'
 const STOP = 'M6 6h12v12H6z'
 
 /** Luyện nói theo (shadowing): nghe câu mẫu, tự nói và ghi âm, rồi nghe nối tiếp mẫu và giọng mình để so sánh. */
-function ShadowRow({ line, active, setActive, id }: { line: PracticeLine; active: number | null; setActive: (n: number | null) => void; id: number }) {
+export function ShadowRow({ line, active, setActive, id }: { line: PracticeLine; active: number | null; setActive: (n: number | null) => void; id: number }) {
   const [url, setUrl] = useState<string | null>(null)
   const [err, setErr] = useState('')
   const rec = useRef<MediaRecorder | null>(null)

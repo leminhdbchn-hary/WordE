@@ -9,8 +9,9 @@ const FriendScreen = lazy(() => import('./FriendScreen').then(m => ({ default: m
 const RematchPanel = lazy(() => import('./FriendScreen').then(m => ({ default: m.RematchPanel })))
 
 const Kingdoms = lazy(() => import('./Kingdoms'))
+const LearnScreen = lazy(() => import('./Learn').then(m => ({ default: m.LearnScreen })))
 
-type Screen = 'kingdom' | 'level' | 'hero' | 'friend' | 'battle' | 'result'
+type Screen = 'learn' | 'kingdom' | 'level' | 'hero' | 'friend' | 'battle' | 'result'
 
 export default function App() {
   // mở bằng link mời (?room=MÃ) thì vào thẳng bước chọn nhân vật
@@ -35,7 +36,8 @@ export default function App() {
     <main className={`app ${screen === 'battle' ? 'app-battle' : ''}`}>
       <div className="backdrop" aria-hidden="true" style={{ backgroundImage: `url(${import.meta.env.BASE_URL}fx/arena-bg.webp)` }} />
       <Suspense fallback={<p className="route-loading" role="status">Đang tải…</p>}>
-      {screen === 'level'  && <LevelScreen course={course} onCourse={setCourse} initial={level} onNext={(l) => { setLevel(l); setScreen('hero') }} />}
+      {screen === 'level'  && <LevelScreen course={course} onCourse={setCourse} initial={level} onNext={(l) => { setLevel(l); setScreen('hero') }} onLearn={(l) => { setLevel(l); setScreen('learn') }} />}
+      {screen === 'learn' && <LearnScreen course={course} level={level} onBack={() => setScreen('level')} onBattle={() => setScreen('hero')} />}
       {screen === 'kingdom' && <Suspense fallback={<p>Đang mở đấu trường…</p>}><Kingdoms level={level} course={course} onBack={() => setScreen('hero')} /></Suspense>}
       {screen === 'hero' && <HeroScreen onKingdom={() => setScreen('kingdom')} level={level} initialHero={hero} initialBot={bot} invite={invite || undefined}
         onBack={() => { clearInvite(); setScreen('level') }}

@@ -3,6 +3,7 @@ import type { Course } from './types'
 import { workplace } from './workplace'
 import { WORDS } from './words'
 import { dueIds } from './review'
+import { learnedIds, masteredIds } from './progress'
 import type { OfficeKind } from './types'
 
 const LV: Record<Level, number> = { A1: 1, A2: 2, B1: 3, B2: 4, C1: 5 }
@@ -76,7 +77,11 @@ export function makeMatch(level: Level, count: number, canSpeak = false, rnd = M
   // từ đến hạn ôn (tối đa 5) được đưa lên đầu
   const mainAll = shuffle(WORDS.filter((w) => w.level === level), rnd)
   const dueWords = mainAll.filter((w) => due.has(w.word)).slice(0, 5)
-  const main = [...dueWords, ...mainAll.filter((w) => !dueWords.includes(w))]
+  // sau đó là từ đã học (chưa thuộc hẳn), cuối cùng mới tới từ chưa học
+  const learned = learnedIds(), mastered = masteredIds()
+  const rank = (w: Word) => (learned.has(w.word) && !mastered.has(w.word) ? 0 : learned.has(w.word) ? 1 : 2)
+  const rest = mainAll.filter((w) => !dueWords.includes(w)).sort((a, b) => rank(a) - rank(b))
+  const main = [...dueWords, ...rest]
   const lower = shuffle(WORDS.filter((w) => LV[w.level] === LV[level] - 1), rnd)
   const nLower = lower.length ? Math.round(count * 0.2) : 0
   const seen = new Set<string>()
@@ -123,13 +128,17 @@ function pickOfficeKind(audio: boolean, rnd: () => number): OfficeKind {
 export function makeCourseMatch(course: Course, level: Level, count: number, audio: boolean, rnd = Math.random): Question[] {
   if (course === 'general') return makeMatch(level, count, audio, rnd)
   const due = dueIds()
-  // mỗi tình huống một câu, ưu tiên câu đến hạn ôn; tình huống có câu cần ôn lên trước
-  const picks = shuffle(workplace[level], rnd).map((g) => {
-    const dl = g.lines.filter((l) => due.has(l[1]))
-    const line = dl.length ? dl[0] : g.lines[Math.floor(rnd() * g.lines.length)]
-    return { g, line, due: dl.length > 0 }
-  })
-  picks.sort((a, b) => Number(b.due) - Number(a.due))
+  const learned = learnedIds(), mastered = masteredIds()
+  // ưu tiên: câu đến hạn ôn, rồi câu đã học (chưa thuộc), rồi mỗi tình huống còn lại một câu
+  const groups = shuffle(workplace[level], rnd)
+  const all = groups.flatMap((g) => g.lines.map((line) => ({ g, line })))
+  const picks: { g: (typeof groups)[number]; line: (typeof all)[number]['line'] }[] = []
+  const used = new Set<string>()
+  const take = (p: (typeof all)[number]) => { if (picks.length < count && !used.has(p.line[1])) { used.add(p.line[1]); picks.push(p) } }
+  shuffle(all.filter((p) => due.has(p.line[1])), rnd).forEach(take)
+  shuffle(all.filter((p) => learned.has(p.line[1]) && !mastered.has(p.line[1])), rnd).forEach(take)
+  for (const g of groups) if (!picks.some((p) => p.g === g)) take({ g, line: g.lines[Math.floor(rnd() * g.lines.length)] })
+  shuffle(all, rnd).forEach(take)
   const qs = picks.slice(0, count).map(({ g, line }): Question => {
     const [situation, answer, vi, hear, blunt] = line
     const base = { office: true, answer, can: g.can, word: { word: answer, vi, topic: g.topic, level } }

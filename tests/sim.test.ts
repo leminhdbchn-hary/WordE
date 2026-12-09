@@ -94,7 +94,8 @@ test('khóa công sở: mỗi cấp 15 tình huống × 4 câu, mỗi trận 15 
     for (let round = 0; round < 20; round++) {
       const questions = makeCourseMatch('workplace', level, 15, true)
       assert.equal(questions.length, 15)
-      assert.equal(new Set(questions.map(q => q.word.topic)).size, 15)
+      assert.equal(new Set(questions.map(q => q.answer)).size, 15)
+      assert.equal(new Set(questions.map(q => q.word.topic)).size, 15) // chưa học gì: mỗi tình huống một câu
       for (const q of questions) {
         kinds.add(q.kind)
         assert.ok(q.office && q.word.level === level && q.word.vi)
