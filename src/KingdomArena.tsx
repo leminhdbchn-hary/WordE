@@ -21,7 +21,7 @@ const kinds = [
 ]
 const colors = ['#c48aff','#80ffbc','#9cdcff','#ffb36d']
 export const asset = (name: string) => import.meta.env.BASE_URL + 'kingdom/' + name + '.svg'
-export type Strike = {side: number; actor: number; target: number}
+export type Strike = {side: number; actor: number; target: number; empowered?: boolean}
 export function skillName(faction: number, actor: number) { return skills[faction][actor] }
 const layout = [[.12,.51,.155],[.284,.53,.162],[.205,.68,.181],[.151,.84,.197],[.351,.86,.216]]
 const smooth = (n: number) => {const v=Math.max(0,Math.min(1,n));return v*v*(3-2*v)}
@@ -83,7 +83,7 @@ export default function KingdomArena({left,right,strike,onHit,onRest,onReady}:{
         const u=smooth((t-.38)/.17),sx=ax+dir*origin.size*.22,sy=ay-origin.size*.49
         const x=sx+(aim.x-sx)*u,y=sy+(aim.y-sy)*u,angle=Math.atan2(aim.y-sy,aim.x-sx)
         const color=kind==='flame'?'#62ff98':kind==='bolt'?'#dc8dff':colors[f]
-        c.save();c.lineCap='round';c.strokeStyle=color;c.fillStyle=color;c.shadowColor=color;c.shadowBlur=10;c.lineWidth=4
+        c.save();c.lineCap='round';c.strokeStyle=color;c.fillStyle=color;c.shadowColor=color;c.shadowBlur=strike.empowered?22:10;c.lineWidth=strike.empowered?7:4
         if(t<=.55){
           c.translate(x,y);c.rotate(angle)
           c.beginPath()
@@ -96,6 +96,7 @@ export default function KingdomArena({left,right,strike,onHit,onRest,onReady}:{
         }else{
           const v=(t-.55)/.17;c.globalAlpha=1-v;c.translate(aim.x+dir*12*recoil,aim.y)
           c.beginPath();c.arc(0,0,5+v*29,0,Math.PI*2);c.stroke()
+          if(strike.empowered){c.strokeStyle='#ffe4a0';c.beginPath();c.arc(0,0,10+v*52,0,Math.PI*2);c.stroke()}
           for(let i=0;i<8;i++){const a=i*Math.PI/4;c.beginPath();c.moveTo(Math.cos(a)*(8+v*20),Math.sin(a)*(8+v*20));c.lineTo(Math.cos(a)*(15+v*34),Math.sin(a)*(15+v*34));c.stroke()}
         }
         c.restore()
@@ -109,3 +110,4 @@ export default function KingdomArena({left,right,strike,onHit,onRest,onReady}:{
   return <div className="king-arena"><canvas ref={ref} width="1280" height="720" aria-label={factions[left]+' đấu '+factions[right]}/>
   {error&&<button onClick={()=>setRetry(v=>v+1)}>Tải lại đấu trường</button>}</div>
 }
+
