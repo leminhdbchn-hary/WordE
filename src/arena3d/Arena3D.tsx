@@ -15,12 +15,23 @@ const Arena3D = forwardRef<ArenaHandle, { me: Skin; bot: Skin; fallback: ReactNo
 
     useEffect(() => {
       if (state === 'failed' || !host.current) return
-      const s = new ArenaScene(host.current)
+      let s: ArenaScene
+      try { s = new ArenaScene(host.current) } catch { setState('failed'); return }
+      let disposed = false
+      const release = () => {
+        if (disposed) return
+        disposed = true
+        s.dispose()
+        if (scene.current === s) scene.current = null
+      }
       scene.current = s
       // ?debug: mở sân đấu từ bảng điều khiển trình duyệt để thử chuyển động
       if (new URLSearchParams(location.search).has('debug')) (window as unknown as { arena: ArenaScene }).arena = s
-      s.setHeroes(me, bot).then(() => setState('ready')).catch((e) => { console.error(e); setState('failed') })
-      return () => { s.dispose(); scene.current = null }
+      s.setHeroes(me, bot).then(() => { if (!disposed) setState('ready') }).catch((e) => {
+        if (disposed) return
+        console.error(e); release(); setState('failed')
+      })
+      return release
       // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [me, bot])
 
@@ -41,3 +52,4 @@ const Arena3D = forwardRef<ArenaHandle, { me: Skin; bot: Skin; fallback: ReactNo
   })
 
 export default Arena3D
+
