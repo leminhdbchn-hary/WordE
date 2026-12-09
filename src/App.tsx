@@ -1,11 +1,13 @@
-import { useState } from 'react'
+import { lazy, Suspense, useState } from 'react'
 import type { BotLevel, Course, HeroId, Level } from './game/types'
 import { LevelScreen, HeroScreen, ResultScreen } from './screens'
 import Battle from './Battle'
 import type { MatchSummary, PvpSetup } from './Battle'
 import { FriendScreen, RematchPanel, inviteCode } from './FriendScreen'
 
-type Screen = 'level' | 'hero' | 'friend' | 'battle' | 'result'
+const Kingdoms = lazy(() => import('./Kingdoms'))
+
+type Screen = 'kingdom' | 'level' | 'hero' | 'friend' | 'battle' | 'result'
 
 export default function App() {
   // mở bằng link mời (?room=MÃ) thì vào thẳng bước chọn nhân vật
@@ -30,7 +32,8 @@ export default function App() {
     <main className={`app ${screen === 'battle' ? 'app-battle' : ''}`}>
       <div className="backdrop" aria-hidden="true" style={{ backgroundImage: `url(${import.meta.env.BASE_URL}fx/arena-bg.webp)` }} />
       {screen === 'level' && <LevelScreen course={course} onCourse={setCourse} initial={level} onNext={(l) => { setLevel(l); setScreen('hero') }} />}
-      {screen === 'hero' && <HeroScreen level={level} initialHero={hero} initialBot={bot} invite={invite || undefined}
+      {screen === 'kingdom' && <Suspense fallback={<p>Đang mở đấu trường…</p>}><Kingdoms level={level} course={course} onBack={() => setScreen('hero')} /></Suspense>}
+      {screen === 'hero' && <HeroScreen onKingdom={() => setScreen('kingdom')} level={level} initialHero={hero} initialBot={bot} invite={invite || undefined}
         onBack={() => { clearInvite(); setScreen('level') }}
         onStart={(h, b) => { clearInvite(); setHero(h); setBot(b); setPvp(undefined); setMatchKey((k) => k + 1); setScreen('battle') }}
         onFriend={(h) => { setHero(h); setScreen('friend') }} />}
@@ -46,3 +49,4 @@ export default function App() {
     </main>
   )
 }
+

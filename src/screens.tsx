@@ -44,8 +44,8 @@ export function LevelScreen({ course, onCourse, initial, onNext }: { course: Cou
   )
 }
 
-export function HeroScreen({ level, initialHero, initialBot, invite, onBack, onStart, onFriend }: {
-  level: Level; initialHero: HeroId; initialBot: BotLevel; invite?: string; onBack: () => void
+export function HeroScreen({ level, initialHero, initialBot, invite, onBack, onStart, onFriend, onKingdom }: {
+  level: Level; initialHero: HeroId; initialBot: BotLevel; onKingdom: () => void; invite?: string; onBack: () => void
   onStart: (h: HeroId, b: BotLevel) => void; onFriend: (h: HeroId) => void
 }) {
   // tải trước phần 3D trong lúc người chơi chọn nhân vật
@@ -56,6 +56,7 @@ export function HeroScreen({ level, initialHero, initialBot, invite, onBack, onS
   return (
     <main className="screen guild">
       <div className="topbar"><BackButton onClick={onBack} /><h1 className="h2">Chọn nhân vật</h1><span className="chip">{level}</span></div>
+      {!invite && <div className="grid2" aria-label="Chọn chế độ"><button className="pill on" type="button" aria-pressed="true">Đấu đơn</button><button className="pill" type="button" aria-pressed="false" onClick={onKingdom}>Tam Quốc · 5 đấu 5</button></div>}
       <div className="grid2 heroes">
         {HEROES.map((x) => (
           <button key={x.id} type="button" data-hero={x.id} aria-pressed={hero === x.id} className={`hero ${hero === x.id ? 'on' : ''}`} onClick={() => setHero(x.id)}>
@@ -134,3 +135,4 @@ export function ResultScreen({ hero, s, onReplay, onHome, rematch }: { hero: Her
     </div>
   )
 }
+
